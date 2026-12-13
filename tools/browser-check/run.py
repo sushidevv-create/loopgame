@@ -5,7 +5,7 @@ Usage (from the repo root):
      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_testkey123 npm run build:web && cd ..
   node tools/browser-check/fixtures.mjs            # once: fake map data (neutral test city)
   node tools/browser-check/server.mjs mobile/dist & # serves the site on :8765
-  python3 tools/browser-check/run.py [welcome invite onboarding map feedback newrider ride]
+  python3 tools/browser-check/run.py [welcome invite onboarding map newrider ride]
 
 Screenshots go to tools/browser-check/shots/. Console errors are printed at the end
 (WebSocket errors are expected: the fake backend has no realtime).
@@ -284,21 +284,6 @@ def main():
             shot(page, "14-profile", "Invite riders", settle=2)
             page.mouse.wheel(0, 600)
             shot(page, "15-profile-scrolled", None, settle=1)
-            ctx.close()
-
-        if want("feedback"):
-            b = Backend(my_hexes=10)
-            ctx, page, name = new_page(browser, b)
-            name[0] = "feedback"
-            page.goto(BASE + "/profile")
-            page.get_by_text("Send feedback").wait_for(timeout=30000)
-            page.get_by_text("Something’s wrong").click()
-            page.get_by_label("Feedback").fill("Map took long to load on my phone")
-            page.get_by_label("Feedback").scroll_into_view_if_needed()
-            shot(page, "20-feedback", None, settle=1)
-            page.get_by_role("button", name="Send").click()
-            time.sleep(2)
-            print("  feedback calls:", [c[1] for c in b.calls if c[0] == "FEEDBACK"])
             ctx.close()
 
         if want("newrider"):

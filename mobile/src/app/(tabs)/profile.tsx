@@ -1,7 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import Constants from 'expo-constants';
-import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Display, Muted } from '../../components/ui';
 import {
@@ -12,7 +11,6 @@ import {
   getRecentRides,
   joinClub,
   leaveClub,
-  sendFeedback,
   updateProfile,
   type Club,
   type MyStats,
@@ -38,9 +36,6 @@ export default function ProfileScreen() {
   const [clubName, setClubName] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [clubBusy, setClubBusy] = useState(false);
-  const [fbKind, setFbKind] = useState<'bug' | 'idea'>('idea');
-  const [fbText, setFbText] = useState('');
-  const [fbBusy, setFbBusy] = useState(false);
   const { sport } = useSport();
   const [stats, setStats] = useState<MyStats | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
@@ -148,25 +143,7 @@ export default function ProfileScreen() {
     }
   }
 
-  async function submitFeedback() {
-    if (fbText.trim().length < 3) return notify('Tell us a bit more', 'A sentence or two is perfect.');
-    setFbBusy(true);
-    try {
-      await sendFeedback(fbText.trim(), {
-        kind: fbKind,
-        screen: 'profile',
-        platform: Platform.OS,
-        appVersion: Constants.expoConfig?.version ?? 'dev',
-        userAgent: Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
-      });
-      setFbText('');
-      notify('Thanks!', 'Your feedback goes straight to the build queue.');
-    } catch (e) {
-      notify('Couldn’t send', e instanceof Error ? e.message : String(e));
-    } finally {
-      setFbBusy(false);
-    }
-  }
+
 
   const color = profile?.color ?? C.accent;
 
@@ -243,7 +220,6 @@ export default function ProfileScreen() {
               </View>
               <Button label="Invite riders" onPress={() => invite(c)} style={{ height: 46 }} />
               <Muted numberOfLines={1}>{inviteUrl(c.code)}</Muted>
-              {DEMO ? <Muted style={{ fontSize: 12 }}>Demo: invite links only work on this phone.</Muted> : null}
             </View>
           ))}
           <View style={st.club}>
@@ -325,50 +301,9 @@ export default function ProfileScreen() {
           })}
         </View>
 
-        <View style={st.club}>
-          <Body style={{ fontFamily: F.bodySemi }}>Send feedback</Body>
-          <Muted style={{ color: C.textSoft }}>Found a bug or have an idea? It goes straight to the build queue.</Muted>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {(['bug', 'idea'] as const).map((k) => (
-              <Pressable
-                key={k}
-                accessibilityRole="button"
-                accessibilityState={{ selected: fbKind === k }}
-                onPress={() => setFbKind(k)}
-                style={[st.kind, fbKind === k && st.kindOn]}
-              >
-                <Text style={{ fontFamily: F.bodySemi, color: fbKind === k ? C.accentInk : C.textSoft }}>{k === 'bug' ? 'Something’s wrong' : 'Idea'}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput
-            value={fbText}
-            onChangeText={setFbText}
-            placeholder={fbKind === 'bug' ? 'What happened, and what did you expect?' : 'What would make LOOP better?'}
-            placeholderTextColor={C.muted}
-            multiline
-            maxLength={2000}
-            style={[st.nameInput, { height: undefined, minHeight: 96, paddingTop: 12, textAlignVertical: 'top', fontSize: 15 }]}
-            accessibilityLabel="Feedback"
-          />
-          <Button label="Send" onPress={submitFeedback} busy={fbBusy} style={{ height: 46 }} />
-        </View>
-
         <InstallCard />
 
-        {DEMO ? (
-          <Muted style={{ fontSize: 12, color: C.textSoft }}>
-            Demo mode: your rivals are computer riders, and everything is saved on this phone only.
-          </Muted>
-        ) : null}
-        <Button
-          label={DEMO ? 'Start demo over' : 'Sign out'}
-          variant="secondary"
-          onPress={async () => {
-            if (!DEMO || (await confirm('Start the demo over?', 'Your name, territory, rides and clubs on this phone will be cleared.', 'Start over', true))) signOutOrReset();
-          }}
-          style={{ marginTop: 8 }}
-        />
+        {DEMO ? null : <Button label="Sign out" variant="secondary" onPress={signOutOrReset} style={{ marginTop: 8 }} />}
       </ScrollView>
     </SafeAreaView>
   );

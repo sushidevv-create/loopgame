@@ -69,7 +69,7 @@ function Root() {
         <Display style={{ fontSize: 22 }}>Can’t reach LOOP</Display>
         <Body style={{ color: C.textSoft }}>{error}</Body>
         <Button label="Try again" onPress={refreshProfile} />
-        <Button label={DEMO ? 'Start demo over' : 'Sign out'} variant="secondary" onPress={signOutOrReset} />
+        {DEMO ? null : <Button label="Sign out" variant="secondary" onPress={signOutOrReset} />}
       </View>
     );
   }

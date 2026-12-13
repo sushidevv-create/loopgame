@@ -157,9 +157,10 @@ def main():
         time.sleep(3)
         shot(page, "demo-7b-leaders-season-bike")
 
-        # 5. Profile: club + reset button present.
+        # 5. Profile: clubs (no feedback form, no demo reset).
         page.get_by_role("tab", name=re.compile("Profile")).click() if page.get_by_role("tab", name=re.compile("Profile")).count() else page.get_by_text("Profile", exact=True).last.click(force=True)
-        page.get_by_text("Start demo over").wait_for(timeout=20000)
+        page.get_by_placeholder("Club name").wait_for(timeout=20000)
+        assert page.get_by_text("Send feedback").count() == 0 and page.get_by_text("Start demo over").count() == 0
         page.get_by_placeholder("Club name").fill("Test Wheelers")
         page.get_by_role("button", name="Create", exact=True).click()
         page.get_by_text("Invite riders").wait_for(timeout=10000)

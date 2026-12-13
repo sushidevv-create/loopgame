@@ -120,11 +120,6 @@ export default function MapScreen() {
             <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
               LOOP<Text style={{ color: C.accent }}>.</Text>
             </Display>
-            {DEMO ? (
-              <View style={st.demoTag}>
-                <Text style={st.demoTagText}>DEMO</Text>
-              </View>
-            ) : null}
           </View>
           <Pill>
             <ClockIcon color={C.textSoft} />
@@ -222,6 +217,4 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
-  demoTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.accent },
-  demoTagText: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, color: C.accentInk },
 });
