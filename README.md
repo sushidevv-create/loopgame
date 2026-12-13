@@ -87,7 +87,7 @@ to your start) and the inside fills with your colour.
 
 | Rule | Value | Code |
 |---|---|---|
-| Hexagon | ~130 m across (H3 res 10) | `RULES` in `supabase/functions/_shared/capture.ts` |
+| Hexagon | Bike ~130 m across (H3 res 10); On foot ~50 m (res 11) | `RULES` in `supabase/functions/_shared/capture.ts` |
 | Close a loop | back within 35 m of an earlier point after ≥400 m | `closeDistM`, `minLoopLenM` |
 | Loop size | 0.01–3 km² | `minAreaKm2`, `maxAreaKm2` |
 | Two games | `bike` and `foot` never share territory or boards | `sport` column; `Sport` in `capture.ts` |

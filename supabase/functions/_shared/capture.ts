@@ -9,7 +9,7 @@
 import { cellToBoundary, cellToLatLng, latLngToCell, polygonToCells } from "h3-js";
 
 export const RULES = {
-  /** H3 resolution 10: hexagons about 130 m across, ~0.015 km² each. */
+  /** Bike map: H3 resolution 10, hexagons about 130 m across (~0.015 km² each). See H3_RES for On foot. */
   h3Res: 10,
   /** Points with a worse GPS accuracy (metres) are ignored. */
   maxAccuracyM: 30,
@@ -38,6 +38,12 @@ export const isSport = (v: unknown): v is Sport => v === "bike" || v === "foot";
 
 /** Fastest believable speed per sport. Faster points are spikes or vehicles (or a bike on the foot map). */
 export const MAX_SPEED_MPS: Record<Sport, number> = { bike: 60 / 3.6, foot: 20 / 3.6 };
+
+/**
+ * Hexagon size per game. On foot covers less ground, so its map uses smaller cells:
+ * resolution 11 is about 50 m across (~0.002 km² each), 7× smaller in area than bike's resolution 10.
+ */
+export const H3_RES: Record<Sport, number> = { bike: 10, foot: 11 };
 
 export type LoopStatus = "captured" | "too_small" | "too_big";
 
@@ -174,13 +180,16 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
   };
 }
 
-/** Hexagons a captured loop takes: everything inside it, plus every hexagon on its path. */
-export function cellsForLoop(ring: Pt[], res = RULES.h3Res): string[] {
+/** Hexagons a captured loop takes on one game's map: everything inside it, plus every hexagon on its path. */
+export function cellsForLoop(ring: Pt[], sport: Sport = "bike"): string[] {
+  const res = H3_RES[sport];
+  // Sample the path finer than a hexagon edge (~66 m at res 10, ~25 m at res 11) so no cell on it is skipped.
+  const stepM = sport === "foot" ? 10 : 25;
   const cells = new Set<string>(polygonToCells([ring.map((p) => [p.lat, p.lng])], res));
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];
     const b = ring[(i + 1) % ring.length];
-    const steps = Math.max(1, Math.ceil(distM(a, b) / 25));
+    const steps = Math.max(1, Math.ceil(distM(a, b) / stepM));
     for (let s = 0; s <= steps; s++) {
       const f = s / steps;
       cells.add(latLngToCell(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f, res));

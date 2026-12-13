@@ -80,7 +80,7 @@ async function applyLoops(db: Db, userId: string, sport: Sport, loops: Loop[]) {
       continue;
     }
 
-    const cells = cellsForLoop(loop.ring);
+    const cells = cellsForLoop(loop.ring, sport);
     const previous = new Map<string, string>();
     for (const part of chunks(cells, 200)) {
       const { data, error } = await db

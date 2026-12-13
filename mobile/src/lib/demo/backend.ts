@@ -23,7 +23,7 @@ import type {
 } from '../api.types';
 import { DEMO_ME, emitDemoChange } from './flag';
 
-const KEY = 'loop.demo.v3';
+const KEY = 'loop.demo.v4'; // v4: On foot map uses 50 m hexagons
 const SPORTS: Sport[] = ['bike', 'foot'];
 const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
 // Same inks as the rider colour picker (lib/theme PALETTE), plus a brick red for the seventh rival.
@@ -48,7 +48,7 @@ const SCALE: Record<Sport, { r: [number, number]; roam: number }> = {
 };
 const RIVAL_TICK_MS = 20_000;
 /** Rivals stop growing past this, so the map stays playable. */
-const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 120 };
+const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 800 }; // foot cells are ~7× smaller
 
 type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][] };
 type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
@@ -217,7 +217,7 @@ function take(s: State, sport: Sport, owner: string, ring: Pt[]) {
   const map = s.hexes[sport];
   let gained = 0;
   const from = new Map<string, number>();
-  for (const c of cellsForLoop(ring)) {
+  for (const c of cellsForLoop(ring, sport)) {
     const prev = map[c]?.owner;
     if (prev === owner) continue;
     gained++;

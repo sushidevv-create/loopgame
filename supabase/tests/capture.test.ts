@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cellToLatLng, latLngToCell } from "h3-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
+import { cellToLatLng, getResolution, latLngToCell } from "h3-js";
+import { analyzeTrail, cellGeometry, cellsForLoop, H3_RES, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
 import { parseGpx, parseTcx, readTrack, readTrackWithSport, sportFromLabel, thin } from "../functions/_shared/tracks.ts";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { gzipSync, zipSync } from "fflate";
@@ -223,4 +223,26 @@ test("files carry their sport: GPX <type>, TCX Sport, FIT session", () => {
   enc.onMesg(Profile.MesgNum.SESSION, { timestamp: new Date(pts[pts.length - 1].t), sport: "walking" });
   assert.equal(readTrackWithSport({ name: "walk.fit", base64: toB64(enc.close() as Uint8Array) }).sport, "foot");
   assert.equal(readTrackWithSport({ name: "ride.fit", base64: toB64(makeFit(pts)) }).sport, null);
+});
+
+test("on foot uses smaller hexagons (~50 m): the same loop takes about 7× as many", () => {
+  const ring = analyzeTrail(ride(square(600))).loops[0].ring;
+  const bike = cellsForLoop(ring, "bike");
+  const foot = cellsForLoop(ring, "foot");
+  assert.equal(H3_RES.bike, 10);
+  assert.equal(H3_RES.foot, 11);
+  assert.ok(bike.every((c) => getResolution(c) === 10));
+  assert.ok(foot.every((c) => getResolution(c) === 11));
+  // 0.36 km² / ~0.00215 km² ≈ 167 inside, plus the cells along the path.
+  assert.ok(foot.length >= 160 && foot.length <= 420, `foot cells ${foot.length}`);
+  assert.ok(foot.length > bike.length * 4, `bike ${bike.length}, foot ${foot.length}`);
+  const centre = at(300, 300);
+  assert.ok(foot.includes(latLngToCell(centre.lat, centre.lng, 11)));
+});
+
+test("on foot: the smallest allowed walking loop still takes a handful of hexagons", () => {
+  const loops = analyzeTrail(ride(square(110), { speed: 2.5 }), "foot").loops;
+  assert.equal(loops[0]?.status, "captured");
+  const n = cellsForLoop(loops[0].ring, "foot").length;
+  assert.ok(n >= 6, `cells ${n}`);
 });

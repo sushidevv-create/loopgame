@@ -268,11 +268,11 @@ export default function RideScreen() {
     const area = ringAreaKm2(trail.slice(idx));
     return {
       toStart: Math.round(toStart),
-      hexesInside: Math.round(area / GAME.hexAreaKm2),
+      hexesInside: Math.round(area / GAME.hexAreaKm2[sport]),
       tooBig: area > GAME.maxAreaKm2,
       closeness: Math.max(0.03, Math.min(1, 1 - toStart / 1000)),
     };
-  }, [trailStart, pos, openDistance, trail]);
+  }, [trailStart, pos, openDistance, trail, sport]);
 
   // ---- render ------------------------------------------------------------
   if (phase === 'error') {

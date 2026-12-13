@@ -174,6 +174,9 @@ export default function Leaderboard() {
             ? `Round ends in ${countdown}. ${riders} ${club ? (riders === 1 ? 'member' : 'members') : riders === 1 ? 'rider' : 'riders'} on the board${club ? '' : '; the top 10 score points at midnight'}.`
             : `This month so far. Each day’s top 10 score 100, 80, 65 … 10 points.`}
         </Muted>
+        {sport === 'foot' && period === 'today' ? (
+          <Muted>On foot hexagons are smaller (about 50 m), so counts are higher than on Bike.</Muted>
+        ) : null}
         {rows.length ? (
           <View style={st.headRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Text style={[st.head, { width: 34 }]}>Pos</Text>

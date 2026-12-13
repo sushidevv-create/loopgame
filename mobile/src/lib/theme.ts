@@ -49,5 +49,6 @@ export const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
 export const GAME = {
   minLoopLenM: 400,
   maxAreaKm2: 3,
-  hexAreaKm2: 0.0153,
+  /** Average hexagon area per game (H3 res 10 for bike, res 11 for On foot). */
+  hexAreaKm2: { bike: 0.0150, foot: 0.00215 },
 };
