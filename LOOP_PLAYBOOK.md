@@ -19,4 +19,5 @@ and merge rules in the loop's prompt.
 - React Compiler lint: don't call setState synchronously inside effects or write refs during render.
 
 ## Useful commands
+- Deno isn't preinstalled in the loop's container: `npm i -g deno` before `deno check`.
 - Fake backend screen check: see the header of `tools/browser-check/run.py`.

@@ -9,6 +9,7 @@ go through a `needs-review` PR.
 - [ ] Add a visible app version in Profile so feedback can be matched to a release.
 
 ## Security & anti-cheat
+- [ ] **(review)** Cap unpacked size of imported .zip/.gz files (bomb protection) and neutralise @mentions in feedback issues — PR #1, waiting for the owner.
 - [ ] **(review)** Rate-limit `points` uploads per rider (e.g. max one call every 3 s) in the `ride` function.
 - [ ] **(review)** Reject imported files whose points are all evenly spaced in time and distance (machine-made tracks).
 - [ ] **(review)** Flag rides with long straight segments at constant speed for owner review.
