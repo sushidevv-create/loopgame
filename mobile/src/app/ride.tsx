@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,8 @@ import { useHexes } from '../hooks/useHexes';
 import { useScreenAwake } from '../hooks/useScreenAwake';
 import { describeEvent, finishRide, sendPoints, startRide, type UploadPoint } from '../lib/api';
 import { useUserId } from '../lib/auth';
+import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
+import { simulateRide } from '../lib/demo/sim';
 import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
@@ -22,6 +24,7 @@ type Phase = 'starting' | 'riding' | 'paused' | 'finishing' | 'error';
 type ToastMsg = { id: number; title: string; detail?: string; kind: 'good' | 'warn' };
 
 const FLUSH_EVERY_MS = 8000;
+const FLUSH_SIMULATED_MS = 2000;
 
 /** Back to the map. On the web, replace the address too, so a reload doesn't start a new ride. */
 function leaveRide() {
@@ -35,6 +38,13 @@ export default function RideScreen() {
   const awake = useScreenAwake();
   const me = useUserId();
   const map = useRef<GameMapHandle>(null);
+  const params = useLocalSearchParams<{ sim?: string; lat?: string; lng?: string }>();
+  // Demo loop: the ride is simulated, starting where the map was.
+  const simulated = DEMO && params.sim === '1';
+  const simStart = useRef({
+    lat: Number(params.lat) || DEMO_FALLBACK.latitude,
+    lng: Number(params.lng) || DEMO_FALLBACK.longitude,
+  });
 
   const [phase, setPhase] = useState<Phase>('starting');
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +87,7 @@ export default function RideScreen() {
   // ---- start -------------------------------------------------------------
   useEffect(() => {
     (async () => {
-      const permission = await requestPermission();
+      const permission = simulated ? 'granted' : await requestPermission();
       if (permission !== 'granted') {
         setError(
           Platform.OS === 'web'
@@ -97,11 +107,12 @@ export default function RideScreen() {
         setPhase('error');
       }
     })();
-  }, []);
+  }, [simulated]);
 
   // ---- GPS ---------------------------------------------------------------
   const onFix = useCallback((f: Fix) => {
     const p = { latitude: f.lat, longitude: f.lng };
+    simStart.current = { lat: f.lat, lng: f.lng };
     buffer.current.push({ lat: f.lat, lng: f.lng, t: f.t, acc: f.acc, mocked: f.mocked });
     setPos(p);
     if (firstFix.current) {
@@ -129,13 +140,17 @@ export default function RideScreen() {
 
   useEffect(() => {
     if (phase !== 'riding') return;
+    if (simulated) {
+      const target = async (p: { lat: number; lng: number }) => (await import('../lib/demo/backend')).nearestRivalHex(p);
+      return simulateRide(simStart.current, onFix, target);
+    }
     return watchPosition(onFix, (message, fatal) => {
       if (fatal) {
         setError(message);
         setPhase('error');
       } else setWeakGps(true);
     });
-  }, [phase, onFix]);
+  }, [phase, onFix, simulated]);
 
   // ---- timer -------------------------------------------------------------
   useEffect(() => {
@@ -178,9 +193,9 @@ export default function RideScreen() {
 
   useEffect(() => {
     if (!rideId) return;
-    const id = setInterval(flush, FLUSH_EVERY_MS);
+    const id = setInterval(flush, simulated ? FLUSH_SIMULATED_MS : FLUSH_EVERY_MS);
     return () => clearInterval(id);
-  }, [rideId, flush]);
+  }, [rideId, flush, simulated]);
 
   // ---- controls ----------------------------------------------------------
   function togglePause() {
@@ -288,7 +303,7 @@ export default function RideScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
               <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
               <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]}>
-                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : 'Recording'}
+                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? 'Demo loop · riding for you' : 'Recording'}
               </Text>
               {offline ? <Muted style={{ color: '#FF8A4C' }}>· offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>· weak GPS</Muted> : null}
             </View>
@@ -350,9 +365,11 @@ export default function RideScreen() {
             </>
           ) : (
             <View style={{ gap: 4 }}>
-              <Display style={{ fontSize: 18 }}>Ride a loop</Display>
+              <Display style={{ fontSize: 18 }}>{simulated ? 'Watch the demo loop' : 'Ride a loop'}</Display>
               <Muted style={{ fontSize: 13, color: C.textSoft }}>
-                Come back to a point you’ve passed (after {GAME.minLoopLenM} m+) to capture everything inside.
+                {simulated
+                  ? 'A pretend ride at 8× speed. When it comes back to where it started, everything inside turns your colour.'
+                  : `Come back to a point you’ve passed (after ${GAME.minLoopLenM} m+) to capture everything inside.`}
               </Muted>
             </View>
           )}

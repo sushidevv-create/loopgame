@@ -8,10 +8,11 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Body, Button, Display } from '../components/ui';
 import { joinClub } from '../lib/api';
-import { AuthProvider, useAuth } from '../lib/auth';
+import { AuthProvider, signOutOrReset, useAuth } from '../lib/auth';
+import { DEMO } from '../lib/demo/flag';
 import { notify } from '../lib/dialog';
 import { clearPendingInvite, getPendingInvite } from '../lib/invite';
-import { isConfigured, supabase } from '../lib/supabase';
+import { isConfigured } from '../lib/supabase';
 import { C } from '../lib/theme';
 
 function NotConfigured() {
@@ -51,7 +52,7 @@ function Root() {
   const onboarded = !!profile?.onboarded;
   usePendingInvite(signedIn && onboarded);
 
-  if (!isConfigured) return <NotConfigured />;
+  if (!isConfigured && !DEMO) return <NotConfigured />;
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center' }}>
@@ -65,7 +66,7 @@ function Root() {
         <Display style={{ fontSize: 22 }}>Can’t reach LOOP</Display>
         <Body style={{ color: C.textSoft }}>{error}</Body>
         <Button label="Try again" onPress={refreshProfile} />
-        <Button label="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+        <Button label={DEMO ? 'Start demo over' : 'Sign out'} variant="secondary" onPress={signOutOrReset} />
       </View>
     );
   }

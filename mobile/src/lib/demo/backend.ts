@@ -1,0 +1,594 @@
+// Demo backend: the same game as the server, played entirely on this phone.
+// Uses the real capture engine (supabase/functions/_shared/capture.ts), so loops, hexes
+// and steals follow exactly the same rules as the live game. Computer rivals ride loops
+// near you while the app is open. Everything is saved in this browser only.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { analyzeTrail, cellGeometry, cellsForLoop, type Loop, type Pt } from '../../../../supabase/functions/_shared/capture.ts';
+import type {
+  CaptureEvent,
+  Club,
+  FeedbackContext,
+  Hex,
+  ImportResponse,
+  LeaderRow,
+  MyStats,
+  MyToday,
+  PointsResponse,
+  Profile,
+  RideFile,
+  RideRow,
+  SeasonRow,
+  UploadPoint,
+} from '../api.types';
+import { DEMO_ME, emitDemoChange } from './flag';
+
+const KEY = 'loop.demo.v1';
+const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
+const PALETTE = ['#C6F432', '#FF8A4C', '#5AA9FF', '#A78BFA', '#F472B6', '#2DD4BF', '#FACC15'];
+const RIVALS = [
+  { id: 'rival-1', username: 'mila_rides' },
+  { id: 'rival-2', username: 'kees.cycles' },
+  { id: 'rival-3', username: 'ana_spins' },
+  { id: 'rival-4', username: 'tom_vdb' },
+  { id: 'rival-5', username: 'lotte_loops' },
+  { id: 'rival-6', username: 'ravi.rolls' },
+];
+const RIVAL_TICK_MS = 20_000;
+/** Rivals stop growing past this, so the map stays playable. */
+const RIVAL_MAX_HEXES = 260;
+
+type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][] };
+type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
+type DemoClub = { id: string; name: string; code: string; createdBy: string | null; members: { id: string; role: 'owner' | 'member'; at: number }[] };
+type Rider = { id: string; username: string; color: string };
+
+type State = {
+  v: 1;
+  me: Profile;
+  rivals: Rider[];
+  anchor: { lat: number; lng: number } | null;
+  round: string;
+  hexes: Record<string, Owned>;
+  /** Hexes held by each rider at the end of each finished day. */
+  history: Record<string, Record<string, number>>;
+  rides: DemoRide[];
+  clubs: DemoClub[];
+  feedback: { message: string; context: FeedbackContext; at: string }[];
+  lastTick: number;
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+const monthStart = () => today().slice(0, 8) + '01';
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
+
+function newCode() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+}
+
+function fresh(): State {
+  const me: Profile = { id: DEMO_ME, username: 'rider_' + Math.random().toString(36).slice(2, 8), color: PALETTE[0], onboarded: false };
+  const rivals = RIVALS.map((r, i) => ({ ...r, color: PALETTE[(i + 1) % PALETTE.length] }));
+  // A season so far: rivals' results on each earlier day this month.
+  const history: Record<string, Record<string, number>> = {};
+  const start = new Date(monthStart() + 'T00:00:00Z');
+  for (let d = new Date(start); d.toISOString().slice(0, 10) < today(); d.setUTCDate(d.getUTCDate() + 1)) {
+    const day: Record<string, number> = {};
+    rivals.forEach((r) => {
+      if (Math.random() < 0.8) day[r.id] = Math.round(rand(8, 140));
+    });
+    history[d.toISOString().slice(0, 10)] = day;
+  }
+  return { v: 1, me, rivals, anchor: null, round: today(), hexes: {}, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
+}
+
+// ---------------------------------------------------------------------------
+// Loading, saving, the rival clock
+// ---------------------------------------------------------------------------
+
+let state: State | null = null;
+let loading: Promise<State> | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let ticker: ReturnType<typeof setInterval> | null = null;
+
+function save() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (state) AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
+  }, 400);
+}
+
+function changed() {
+  save();
+  emitDemoChange();
+}
+
+async function load(): Promise<State> {
+  if (state) return state;
+  if (!loading) {
+    loading = (async () => {
+      let s: State | null = null;
+      try {
+        const raw = await AsyncStorage.getItem(KEY);
+        if (raw) s = JSON.parse(raw) as State;
+      } catch {
+        s = null;
+      }
+      state = s?.v === 1 ? s : fresh();
+      rollDay(state);
+      catchUp(state);
+      save();
+      if (!ticker) {
+        ticker = setInterval(() => {
+          if (!state) return;
+          if (rollDay(state)) changed();
+          if (rivalMove(state)) changed();
+          state.lastTick = Date.now();
+        }, RIVAL_TICK_MS);
+      }
+      return state;
+    })();
+  }
+  return loading;
+}
+
+/** Starts the demo over: new name, new rivals, empty map. */
+export async function resetDemo() {
+  state = fresh();
+  await AsyncStorage.setItem(KEY, JSON.stringify(state));
+  emitDemoChange();
+}
+
+/** At midnight UTC the round closes: today's holdings go into the season, the map empties. */
+function rollDay(s: State): boolean {
+  if (s.round === today()) return false;
+  const counts: Record<string, number> = {};
+  Object.values(s.hexes).forEach((h) => (counts[h.owner] = (counts[h.owner] ?? 0) + 1));
+  if (s.round >= monthStart()) s.history[s.round] = counts;
+  // Keep only this month's history.
+  Object.keys(s.history).forEach((d) => {
+    if (d < monthStart()) delete s.history[d];
+  });
+  s.hexes = {};
+  s.round = today();
+  s.rides.forEach((r) => {
+    if (r.status === 'active') Object.assign(r, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
+  });
+  if (s.anchor) seedRivals(s, s.anchor, 1);
+  return true;
+}
+
+/** Rivals keep riding while the app is closed (a few loops' worth, not a whole day). */
+function catchUp(s: State) {
+  const missed = Math.min(12, Math.floor((Date.now() - s.lastTick) / (RIVAL_TICK_MS * 3)));
+  for (let i = 0; i < missed; i++) rivalMove(s);
+  s.lastTick = Date.now();
+}
+
+// ---------------------------------------------------------------------------
+// Territory
+// ---------------------------------------------------------------------------
+
+const M_PER_DEG = 111_320;
+
+/** A rough circle of points around `c`, `r` metres across, as a closed loop. */
+function ringAround(c: { lat: number; lng: number }, r: number, n = 8): Pt[] {
+  const cos = Math.cos((c.lat * Math.PI) / 180);
+  const start = Math.random() * Math.PI * 2;
+  const ring: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = start + (i / n) * Math.PI * 2;
+    const rr = r * rand(0.8, 1.15);
+    ring.push({ lat: c.lat + (Math.sin(a) * rr) / M_PER_DEG, lng: c.lng + (Math.cos(a) * rr) / (M_PER_DEG * cos), t: 0 });
+  }
+  return ring;
+}
+
+function offset(c: { lat: number; lng: number }, maxM: number) {
+  const a = Math.random() * Math.PI * 2;
+  const d = Math.sqrt(Math.random()) * maxM;
+  const cos = Math.cos((c.lat * Math.PI) / 180);
+  return { lat: c.lat + (Math.sin(a) * d) / M_PER_DEG, lng: c.lng + (Math.cos(a) * d) / (M_PER_DEG * cos) };
+}
+
+/** Gives `owner` every hexagon of a loop. Returns how many were new to them and whom they came from. */
+function take(s: State, owner: string, ring: Pt[]) {
+  let gained = 0;
+  const from = new Map<string, number>();
+  for (const c of cellsForLoop(ring)) {
+    const prev = s.hexes[c]?.owner;
+    if (prev === owner) continue;
+    gained++;
+    if (prev) from.set(prev, (from.get(prev) ?? 0) + 1);
+    const g = cellGeometry(c);
+    s.hexes[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary };
+  }
+  return { gained, from };
+}
+
+function holdings(s: State) {
+  const counts = new Map<string, number>();
+  Object.values(s.hexes).forEach((h) => counts.set(h.owner, (counts.get(h.owner) ?? 0) + 1));
+  return counts;
+}
+
+function seedRivals(s: State, at: { lat: number; lng: number }, loopsEach: number) {
+  s.rivals.forEach((r) => {
+    for (let i = 0; i < loopsEach; i++) take(s, r.id, ringAround(offset(at, 2200), rand(170, 380)));
+  });
+}
+
+/** Moves the demo to where the player is, giving the rivals ground nearby. */
+function setAnchor(s: State, at: { lat: number; lng: number }) {
+  const far = !s.anchor || Math.abs(s.anchor.lat - at.lat) + Math.abs(s.anchor.lng - at.lng) > 0.08;
+  if (!far) return false;
+  s.anchor = at;
+  seedRivals(s, at, 2);
+  return true;
+}
+
+/** One rival rides a loop — sometimes right through your territory. */
+function rivalMove(s: State): boolean {
+  if (!s.anchor) return false;
+  const counts = holdings(s);
+  const active = s.rivals.filter((r) => (counts.get(r.id) ?? 0) < RIVAL_MAX_HEXES);
+  if (!active.length || Math.random() < 0.35) return false;
+  const r = pick(active);
+  const mine = Object.values(s.hexes).filter((h) => h.owner === DEMO_ME);
+  const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), 250) : offset(s.anchor, 2400);
+  take(s, r.id, ringAround(centre, rand(160, 330)));
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
+
+const riders = (s: State): Rider[] => [{ id: s.me.id, username: s.me.username, color: s.me.color }, ...s.rivals];
+const riderOf = (s: State, id: string) => riders(s).find((r) => r.id === id);
+
+export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }): Promise<Hex[]> {
+  const s = await load();
+  if (b.maxLat - b.minLat < 0.25 && setAnchor(s, { lat: (b.minLat + b.maxLat) / 2, lng: (b.minLng + b.maxLng) / 2 })) changed();
+  const out: Hex[] = [];
+  for (const [h3, h] of Object.entries(s.hexes)) {
+    if (h.lat < b.minLat || h.lat > b.maxLat || h.lng < b.minLng || h.lng > b.maxLng) continue;
+    out.push({ h3, owner: h.owner, color: riderOf(s, h.owner)?.color ?? '#9BA3AF', boundary: h.boundary });
+    if (out.length >= 4000) break;
+  }
+  return out;
+}
+
+function ranked(s: State, counts: Map<string, number>, ids?: Set<string>) {
+  const list = [...counts.entries()].filter(([id, n]) => n > 0 && (!ids || ids.has(id)));
+  list.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return list.map(([id, hexes], i) => ({ id, hexes, rank: i + 1 }));
+}
+
+export async function getTodayLeaderboard(near?: { lat: number; lng: number }): Promise<LeaderRow[]> {
+  const s = await load();
+  const rows = ranked(s, holdings(s));
+  return rows.slice(0, 50).map((r) => {
+    const who = riderOf(s, r.id)!;
+    return { rank: r.rank, user_id: r.id, username: who.username, color: who.color, hexes: r.hexes, points: near ? 0 : (POINTS[r.rank - 1] ?? 0), riders: rows.length };
+  });
+}
+
+/** Points per rider for this month's finished days, optionally ranked inside a group. */
+function season(s: State, ids?: Set<string>) {
+  const pts = new Map<string, { points: number; days: number }>();
+  for (const [day, counts] of Object.entries(s.history)) {
+    if (day < monthStart() || day >= today()) continue;
+    ranked(s, new Map(Object.entries(counts)), ids).forEach((r) => {
+      if (r.rank > 10) return;
+      const p = pts.get(r.id) ?? { points: 0, days: 0 };
+      pts.set(r.id, { points: p.points + POINTS[r.rank - 1], days: p.days + 1 });
+    });
+  }
+  return pts;
+}
+
+function toSeasonRows(s: State, pts: Map<string, { points: number; days: number }>, ids?: Set<string>): SeasonRow[] {
+  const all = ids ? [...ids].map((id) => [id, pts.get(id) ?? { points: 0, days: 0 }] as const) : [...pts.entries()];
+  return all
+    .map(([id, p]) => ({ id, ...p, who: riderOf(s, id) }))
+    .filter((x) => x.who)
+    .sort((a, b) => b.points - a.points || a.who!.username.localeCompare(b.who!.username))
+    .map((x, i) => ({ rank: i + 1, user_id: x.id, username: x.who!.username, color: x.who!.color, points: x.points, days_in_top10: x.days }));
+}
+
+export async function getSeasonLeaderboard(): Promise<SeasonRow[]> {
+  const s = await load();
+  return toSeasonRows(s, season(s)).slice(0, 50);
+}
+
+export async function getMyToday(): Promise<MyToday> {
+  const s = await load();
+  const rows = ranked(s, holdings(s));
+  const mine = rows.find((r) => r.id === DEMO_ME);
+  return { rank: mine?.rank ?? null, hexes: mine?.hexes ?? 0, riders: rows.length };
+}
+
+export async function getMyStats(): Promise<MyStats> {
+  const s = await load();
+  const rows = toSeasonRows(s, season(s));
+  const mine = rows.find((r) => r.user_id === DEMO_ME);
+  const rides = s.rides.filter((r) => r.started_at.slice(0, 10) >= monthStart());
+  return {
+    season_points: mine?.points ?? 0,
+    season_rank: mine?.rank ?? null,
+    season_distance_m: rides.reduce((t, r) => t + r.distance_m, 0),
+    season_hexes: rides.reduce((t, r) => t + r.hexes_captured, 0),
+  };
+}
+
+export async function getProfile(id: string): Promise<Profile | null> {
+  const s = await load();
+  return id === DEMO_ME ? { ...s.me } : null;
+}
+
+export async function updateProfile(_id: string, patch: Partial<Pick<Profile, 'username' | 'color' | 'onboarded'>>) {
+  const s = await load();
+  if (patch.username !== undefined) {
+    const name = patch.username.trim();
+    if (!/^[A-Za-z0-9_.-]{3,20}$/.test(name)) throw new Error('Names are 3–20 letters, numbers, dots, dashes or underscores.');
+    if (s.rivals.some((r) => r.username.toLowerCase() === name.toLowerCase())) throw new Error('That name is taken.');
+    s.me.username = name;
+  }
+  if (patch.color !== undefined) s.me.color = patch.color;
+  if (patch.onboarded !== undefined) s.me.onboarded = patch.onboarded;
+  changed();
+}
+
+export async function getRecentRides(): Promise<RideRow[]> {
+  const s = await load();
+  return s.rides.slice(0, 10).map(({ trail: _t, banked: _b, lastT: _l, ...r }) => r);
+}
+
+// ---------------------------------------------------------------------------
+// Clubs (local only: invite links work on this phone)
+// ---------------------------------------------------------------------------
+
+const DEMO_CLUB = 'Demo Riders';
+
+export async function getMyClubs(): Promise<Club[]> {
+  const s = await load();
+  return s.clubs
+    .filter((c) => c.members.some((m) => m.id === DEMO_ME))
+    .map((c) => ({ id: c.id, name: c.name, code: c.code, role: c.members.find((m) => m.id === DEMO_ME)!.role, members: c.members.length }));
+}
+
+export async function clubPreview(code: string) {
+  const s = await load();
+  const c = s.clubs.find((x) => x.code === code.trim().toLowerCase());
+  return c ? { name: c.name, members: c.members.length } : { name: DEMO_CLUB, members: s.rivals.length };
+}
+
+export async function createClub(name: string) {
+  const s = await load();
+  const n = name.trim();
+  if (n.length < 3 || n.length > 40) throw new Error('Club names are 3–40 characters.');
+  if (s.clubs.filter((c) => c.createdBy === DEMO_ME).length >= 3) throw new Error('You can create up to 3 clubs.');
+  // Two rivals join straight away, so the club board has someone to race.
+  const friends = [...s.rivals].sort(() => Math.random() - 0.5).slice(0, 2);
+  const club: DemoClub = {
+    id: rid(),
+    name: n,
+    code: newCode(),
+    createdBy: DEMO_ME,
+    members: [{ id: DEMO_ME, role: 'owner', at: Date.now() }, ...friends.map((f, i) => ({ id: f.id, role: 'member' as const, at: Date.now() + i + 1 }))],
+  };
+  s.clubs.push(club);
+  changed();
+  return { id: club.id, name: club.name, code: club.code };
+}
+
+export async function joinClub(code: string) {
+  const s = await load();
+  let c = s.clubs.find((x) => x.code === code.trim().toLowerCase());
+  if (!c) {
+    // Any other code joins the demo club of computer riders.
+    c = s.clubs.find((x) => x.name === DEMO_CLUB && x.createdBy === null);
+    if (!c) {
+      c = { id: rid(), name: DEMO_CLUB, code: newCode(), createdBy: null, members: s.rivals.map((r, i) => ({ id: r.id, role: 'member' as const, at: i })) };
+      s.clubs.push(c);
+    }
+  }
+  if (!c.members.some((m) => m.id === DEMO_ME)) c.members.push({ id: DEMO_ME, role: 'member', at: Date.now() });
+  changed();
+  return { id: c.id, name: c.name };
+}
+
+export async function leaveClub(clubId: string) {
+  const s = await load();
+  const c = s.clubs.find((x) => x.id === clubId);
+  if (c) c.members = c.members.filter((m) => m.id !== DEMO_ME);
+  changed();
+}
+
+function clubMembers(s: State, clubId: string): Set<string> | null {
+  const c = s.clubs.find((x) => x.id === clubId);
+  if (!c || !c.members.some((m) => m.id === DEMO_ME)) return null;
+  return new Set(c.members.map((m) => m.id));
+}
+
+export async function getClubToday(clubId: string): Promise<LeaderRow[]> {
+  const s = await load();
+  const ids = clubMembers(s, clubId);
+  if (!ids) return [];
+  const counts = holdings(s);
+  const list = [...ids].map((id) => ({ id, hexes: counts.get(id) ?? 0, who: riderOf(s, id)! })).filter((x) => x.who);
+  list.sort((a, b) => b.hexes - a.hexes || a.who.username.localeCompare(b.who.username));
+  return list.map((x, i) => ({ rank: i + 1, user_id: x.id, username: x.who.username, color: x.who.color, hexes: x.hexes, points: 0, riders: list.length }));
+}
+
+export async function getClubSeason(clubId: string): Promise<SeasonRow[]> {
+  const s = await load();
+  const ids = clubMembers(s, clubId);
+  return ids ? toSeasonRows(s, season(s, ids), ids) : [];
+}
+
+// ---------------------------------------------------------------------------
+// Rides
+// ---------------------------------------------------------------------------
+
+function applyLoops(s: State, loops: Loop[]) {
+  const events: CaptureEvent[] = [];
+  let newHexes = 0;
+  let captured = 0;
+  for (const loop of loops) {
+    if (loop.status === 'too_big') {
+      events.push({ type: 'too_big', areaKm2: Math.round(loop.areaKm2 * 10) / 10 });
+      continue;
+    }
+    if (loop.status === 'too_small') {
+      events.push({ type: 'too_small' });
+      continue;
+    }
+    const { gained, from } = take(s, DEMO_ME, loop.ring);
+    const stolen = [...from.entries()]
+      .map(([id, count]) => ({ username: riderOf(s, id)?.username ?? 'a rider', count }))
+      .sort((a, b) => b.count - a.count);
+    newHexes += gained;
+    captured++;
+    events.push({ type: 'captured', hexes: gained, stolen });
+  }
+  return { events, newHexes, captured };
+}
+
+const publicRide = ({ trail: _t, banked: _b, lastT: _l, ...r }: DemoRide): RideRow => r;
+
+export async function startRide(): Promise<{ rideId: string }> {
+  const s = await load();
+  s.rides.forEach((r) => {
+    if (r.status === 'active') Object.assign(r, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
+  });
+  const ride: DemoRide = {
+    id: rid(),
+    started_at: new Date().toISOString(),
+    ended_at: null,
+    distance_m: 0,
+    hexes_captured: 0,
+    loops_closed: 0,
+    source: 'live',
+    status: 'active',
+    trail: [],
+    banked: 0,
+    lastT: 0,
+  };
+  s.rides.unshift(ride);
+  s.rides = s.rides.slice(0, 30);
+  changed();
+  return { rideId: ride.id };
+}
+
+export async function sendPoints(rideId: string, points: UploadPoint[]): Promise<PointsResponse> {
+  const s = await load();
+  const ride = s.rides.find((r) => r.id === rideId);
+  if (!ride) throw new Error('Ride not found');
+  if (ride.status !== 'active') throw new Error('This ride has already finished');
+
+  const mocked = points.some((p) => p.mocked);
+  const fresh = points
+    .filter((p) => !p.mocked && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.t > ride.lastT)
+    .sort((a, b) => a.t - b.t);
+  if (fresh.length && setAnchor(s, { lat: fresh[0].lat, lng: fresh[0].lng })) changed();
+  ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc })));
+  if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
+
+  const analysis = analyzeTrail(ride.trail);
+  const { events, newHexes, captured } = applyLoops(s, analysis.loops);
+  ride.banked += analysis.bankedDistanceM;
+  ride.trail = ride.trail.slice(analysis.restartIndex);
+  ride.distance_m = Math.round(ride.banked + analysis.openDistanceM);
+  ride.hexes_captured += newHexes;
+  ride.loops_closed += captured;
+  changed();
+
+  const start = ride.trail[0];
+  return {
+    accepted: fresh.length,
+    distanceM: ride.distance_m,
+    hexesCaptured: ride.hexes_captured,
+    loopsClosed: ride.loops_closed,
+    trailStart: start ? { lat: start.lat, lng: start.lng } : null,
+    openDistanceM: Math.round(analysis.openDistanceM),
+    events,
+    warning: mocked ? 'Spoofed GPS detected — those points were ignored.' : null,
+  };
+}
+
+export async function finishRide(rideId: string): Promise<RideRow> {
+  const s = await load();
+  const ride = s.rides.find((r) => r.id === rideId);
+  if (!ride) throw new Error('Ride not found');
+  if (ride.status === 'active') Object.assign(ride, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
+  changed();
+  return publicRide(ride);
+}
+
+export async function importRide(file: RideFile): Promise<ImportResponse> {
+  const s = await load();
+  const { readTrack, thin } = await import('../../../../supabase/functions/_shared/tracks.ts');
+  let points: Pt[];
+  try {
+    points = thin(readTrack(file));
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : 'That file couldn’t be read.');
+  }
+  if (points.length < 2) throw new Error('No GPS points found in that file.');
+  // Demo: any day's ride counts, as if you rode it just now.
+  const shift = Date.now() - points[points.length - 1].t;
+  points = points.map((p) => ({ ...p, t: p.t + shift }));
+  if (setAnchor(s, { lat: points[0].lat, lng: points[0].lng })) changed();
+
+  const analysis = analyzeTrail(points);
+  const { events, newHexes, captured } = applyLoops(s, analysis.loops);
+  const distance = Math.round(analysis.bankedDistanceM + analysis.openDistanceM);
+  const ride: DemoRide = {
+    id: rid(),
+    started_at: new Date(points[0].t).toISOString(),
+    ended_at: new Date(points[points.length - 1].t).toISOString(),
+    distance_m: distance,
+    hexes_captured: newHexes,
+    loops_closed: captured,
+    source: 'import',
+    status: 'finished',
+    trail: [],
+    banked: 0,
+    lastT: 0,
+  };
+  s.rides.unshift(ride);
+  changed();
+  return { rideId: ride.id, distanceM: distance, hexesCaptured: newHexes, loopsClosed: captured, events };
+}
+
+export async function sendFeedback(message: string, context: FeedbackContext) {
+  const s = await load();
+  s.feedback.push({ message, context, at: new Date().toISOString() });
+  changed();
+  return { ok: true, filed: false };
+}
+
+// ---------------------------------------------------------------------------
+// For the demo ride simulator
+// ---------------------------------------------------------------------------
+
+/** The nearest hexagon held by a rival, so demo loops can go and steal it. */
+export async function nearestRivalHex(p: { lat: number; lng: number }): Promise<{ lat: number; lng: number } | null> {
+  const s = await load();
+  let best: Owned | null = null;
+  let bestD = Infinity;
+  for (const h of Object.values(s.hexes)) {
+    if (h.owner === DEMO_ME) continue;
+    const d = (h.lat - p.lat) ** 2 + ((h.lng - p.lng) * Math.cos((p.lat * Math.PI) / 180)) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = h;
+    }
+  }
+  return best ? { lat: best.lat, lng: best.lng } : null;
+}

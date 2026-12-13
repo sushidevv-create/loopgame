@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getHexes, type Hex } from '../lib/api';
 import { todayUtc } from '../lib/geo';
 import type { MapRegion as Region } from '../lib/types';
+import { DEMO, onDemoChange } from '../lib/demo/flag';
 import { supabase } from '../lib/supabase';
 
 type OwnershipRow = { round_date: string; h3: string; owner: string; boundary: [number, number][] };
@@ -58,8 +59,17 @@ export function useHexes(region: Region | null) {
     return () => clearTimeout(id);
   }, [refresh]);
 
+  // Demo mode: redraw whenever you or a computer rival captures ground.
+  useEffect(() => {
+    if (!DEMO) return;
+    return onDemoChange(() => {
+      refresh();
+    });
+  }, [refresh]);
+
   // Live updates.
   useEffect(() => {
+    if (DEMO) return;
     const channel = supabase
       .channel('hex-ownership')
       .on(

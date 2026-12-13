@@ -1,0 +1,121 @@
+"""Play the demo build end to end in headless Chrome: no backend at all.
+
+Usage (from the repo root):
+  cd mobile && CI=1 EXPO_PUBLIC_DEMO=1 npm run build:web && cd ..
+  node tools/browser-check/server.mjs mobile/dist &   # serves the site on :8765
+  python3 tools/browser-check/demo.py
+
+Checks: onboarding, rivals on the map, a demo loop that captures hexes, leaderboards,
+a club, the profile, and that the site makes no calls to any backend.
+"""
+import json, os, re, shutil, sys, time
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+
+BASE = "http://localhost:8765"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHOTS = os.path.join(HERE, "shots")
+os.makedirs(SHOTS, exist_ok=True)
+CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+CENTER = {"latitude": 52.3676, "longitude": 4.9041}  # neutral test location
+STYLE = {"version": 8, "name": "Dark test", "sources": {}, "layers": [
+    {"id": "bg", "type": "background", "paint": {"background-color": "#12151b"}}]}
+
+errors, outside = [], []
+
+
+def shot(page, name, settle=1.5):
+    time.sleep(settle)
+    page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
+    print("shot", name)
+
+
+def main():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True,
+                                    args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True,
+                                  geolocation=CENTER, permissions=["geolocation"])
+
+        def route(r):
+            u = urlparse(r.request.url)
+            if u.netloc == "tiles.openfreemap.org":
+                return r.fulfill(status=200, headers={"Content-Type": "application/json"}, body=json.dumps(STYLE))
+            if u.netloc not in ("localhost:8765",) and not u.netloc.startswith("fonts."):
+                outside.append(r.request.url)
+            return r.continue_()
+        ctx.route("**/*", route)
+        page = ctx.new_page()
+        page.on("console", lambda m: errors.append(f"console: {m.text[:300]}") if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {str(e)[:300]}"))
+        page.on("dialog", lambda d: (print("dialog:", d.message[:160].replace("\n", " | ")), d.accept()))
+
+        # 1. Straight into onboarding: no sign-in.
+        page.goto(BASE + "/")
+        page.get_by_text("Continue").first.wait_for(timeout=30000)
+        shot(page, "demo-1-onboarding")
+        name = page.get_by_role("textbox").first
+        name.fill("test_rider")
+        page.get_by_text("Continue").click()
+        for _ in range(4):
+            page.get_by_text("Next").first.wait_for(timeout=10000)
+            page.get_by_text("Next").first.click()
+        page.get_by_role("button", name="Allow location").click()
+
+        # 2. Map with computer rivals.
+        page.get_by_role("button", name="Demo loop").wait_for(timeout=30000)
+        time.sleep(14)  # rivals seed + software-rendered map
+        shot(page, "demo-2-map", settle=1)
+
+        # 3. Demo loop until the first capture.
+        page.get_by_role("button", name="Demo loop").click()
+        page.get_by_text("Demo loop · riding for you").wait_for(timeout=20000)
+        try:
+            page.get_by_text("Your first territory").wait_for(timeout=120000)
+        except Exception:
+            shot(page, "demo-FAIL-no-capture", settle=0)
+            print(page.locator("body").inner_text()[:600])
+            raise
+        shot(page, "demo-3-first-capture", settle=0.5)
+        page.get_by_role("button", name="Keep riding").click()
+        time.sleep(25)
+        shot(page, "demo-4-riding", settle=0.5)
+        hexes = page.get_by_text(re.compile(r"\+\d+ hexes")).first.inner_text()
+        print("ride so far:", hexes)
+        page.get_by_role("button", name="Finish ride").click()
+        page.get_by_role("button", name="Demo loop").wait_for(timeout=20000)
+        time.sleep(8)
+        shot(page, "demo-5-map-after", settle=1)
+
+        # 4. Leaderboards.
+        page.get_by_text("Leaders").last.click()
+        time.sleep(3)
+        shot(page, "demo-6-leaders-today")
+        page.get_by_text("Season").click()
+        shot(page, "demo-7-leaders-season")
+
+        # 5. Profile: club + reset button present.
+        page.get_by_role("tab", name=re.compile("Profile")).click() if page.get_by_role("tab", name=re.compile("Profile")).count() else page.get_by_text("Profile", exact=True).last.click(force=True)
+        page.get_by_text("Start demo over").wait_for(timeout=20000)
+        page.get_by_placeholder("Club name").fill("Test Wheelers")
+        page.get_by_role("button", name="Create", exact=True).click()
+        page.get_by_text("Invite riders").wait_for(timeout=10000)
+        shot(page, "demo-8-profile")
+        page.get_by_text("Leaders", exact=True).last.click(force=True)
+        page.get_by_text("Test Wheelers").first.wait_for(timeout=10000)
+        time.sleep(2)
+        shot(page, "demo-9-club-board")
+
+        # 6. Reload: progress is kept.
+        page.goto(BASE + "/")
+        page.get_by_role("button", name="Demo loop").wait_for(timeout=30000)
+        time.sleep(6)
+        shot(page, "demo-10-after-reload")
+        browser.close()
+
+    print("\nCalls outside the site:", outside or "none")
+    print("Errors:", errors or "none")
+
+
+if __name__ == "__main__":
+    main()

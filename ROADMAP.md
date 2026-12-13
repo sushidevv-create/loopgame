@@ -5,6 +5,7 @@ and may add items (keep each small enough for one run). Items marked **(review)*
 go through a `needs-review` PR.
 
 ## Launch watch (first week)
+- [ ] **(owner)** The live site runs in demo mode (`EXPO_PUBLIC_DEMO=1` in Vercel). Before real riders join: set up email sign-in, remove that variable, redeploy. Never add features that only make sense in demo mode without keeping the real mode working.
 - [ ] Watch rider-feedback issues and fix anything that blocks signing in, recording or importing.
 - [ ] Add a visible app version in Profile so feedback can be matched to a release.
 

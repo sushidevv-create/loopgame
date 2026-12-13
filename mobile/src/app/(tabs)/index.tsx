@@ -11,6 +11,7 @@ import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { describeEvent, getMyToday, getTodayLeaderboard, importRide, type LeaderRow, type MyToday } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
+import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
 import { notify } from '../../lib/dialog';
 import { FIRST_CAPTURE_KEY, LOCATION_OK_KEY } from '../../lib/flags';
 import { readPickedBase64, readPickedText } from '../../lib/files';
@@ -84,6 +85,13 @@ export default function MapScreen() {
     }, [loadStanding, refresh]),
   );
 
+  /** Demo loop: a pretend ride starting where you are, or where the map is. */
+  function startDemoLoop() {
+    const zoomed = region && region.latitudeDelta < 0.5;
+    const p = here ?? (zoomed ? { latitude: region.latitude, longitude: region.longitude } : DEMO_FALLBACK);
+    router.push({ pathname: '/ride', params: { sim: '1', lat: String(p.latitude), lng: String(p.longitude) } });
+  }
+
   async function pickAndImport() {
     const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
     if (picked.canceled || !picked.assets?.[0]) return;
@@ -123,17 +131,26 @@ export default function MapScreen() {
       ? Platform.OS === 'web'
         ? 'Location is blocked for this site — allow it in your browser settings to ride.'
         : 'Location is off for LOOP — turn it on in Settings to ride.'
-      : 'Ride a closed loop to capture everything inside it';
+      : DEMO
+        ? 'Tap Demo loop to watch a pretend ride capture ground'
+        : 'Ride a closed loop to capture everything inside it';
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : WORLD} onRegionChange={setRegion} user={here} bottomInset={225} />
+      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={225} />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
         <View style={st.row}>
-          <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
-            LOOP<Text style={{ color: C.accent }}>.</Text>
-          </Display>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
+              LOOP<Text style={{ color: C.accent }}>.</Text>
+            </Display>
+            {DEMO ? (
+              <View style={st.demoTag}>
+                <Text style={st.demoTagText}>DEMO</Text>
+              </View>
+            ) : null}
+          </View>
           <Pill>
             <ClockIcon color={C.textSoft} />
             <Body style={{ fontSize: 13, color: C.textSoft }}>Round ends in {countdown}</Body>
@@ -205,7 +222,14 @@ export default function MapScreen() {
             <LocateIcon color={C.text} />
           </Pressable>
         </View>
-        <Button label="Start ride" icon={<BikeIcon color={C.accentInk} />} onPress={() => router.push('/ride')} />
+        {DEMO ? (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button label="Demo loop" icon={<BikeIcon color={C.accentInk} />} onPress={startDemoLoop} style={{ flex: 1 }} />
+            <Button label="Ride for real" variant="secondary" onPress={() => router.push('/ride')} style={{ flex: 1, backgroundColor: C.overlay }} />
+          </View>
+        ) : (
+          <Button label="Start ride" icon={<BikeIcon color={C.accentInk} />} onPress={() => router.push('/ride')} />
+        )}
         <Button
           label={importing ? 'Importing…' : 'Import from Strava / Garmin'}
           variant="secondary"
@@ -223,10 +247,11 @@ export default function MapScreen() {
 }
 
 const IMPORT_HELP =
-  'Import today’s ride as a file:\n\n' +
+  (DEMO ? 'Demo: rides from any day count, as if you rode them just now.\n\n' : 'Import today’s ride as a file:\n\n') +
   '• Strava (website): open the ride → ⋯ → Export GPX (or Export Original)\n' +
   '• Garmin Connect: open the ride → ⚙ → Export to GPX, Export to TCX or Export Original (.zip)\n\n' +
-  'Supported: .gpx, .tcx, .fit, .zip, .gz. Only today’s rides (UTC) count.';
+  'Supported: .gpx, .tcx, .fit, .zip, .gz.' +
+  (DEMO ? '' : ' Only today’s rides (UTC) count.');
 
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
@@ -246,5 +271,7 @@ const st = StyleSheet.create({
   },
   help: { alignSelf: 'center', minHeight: 32, justifyContent: 'center', paddingHorizontal: 8 },
   goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
+  demoTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.accent },
+  demoTagText: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, color: C.accentInk },
   goalLabel: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.5, color: C.accent },
 });

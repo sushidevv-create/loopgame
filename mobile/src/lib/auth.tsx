@@ -1,7 +1,14 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { getProfile, type Profile } from './api';
+import { FIRST_CAPTURE_KEY } from './flags';
+import { DEMO, DEMO_ME } from './demo/flag';
 import { supabase, isConfigured } from './supabase';
+
+/** Demo mode has no sign-in: the player is always "signed in" on this phone. */
+const DEMO_SESSION = { user: { id: DEMO_ME } } as unknown as Session;
 
 type AuthState = {
   session: Session | null;
@@ -40,12 +47,12 @@ async function fetchProfile(userId: string): Promise<Loaded> {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [sessionKnown, setSessionKnown] = useState(!isConfigured);
+  const [session, setSession] = useState<Session | null>(DEMO ? DEMO_SESSION : null);
+  const [sessionKnown, setSessionKnown] = useState(DEMO || !isConfigured);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
-    if (!isConfigured) return;
+    if (DEMO || !isConfigured) return;
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setSessionKnown(true);
@@ -95,3 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export const useAuth = () => useContext(AuthContext);
 export const useUserId = () => useContext(AuthContext).session?.user.id ?? null;
+
+/** Signs out — or, in demo mode, starts the demo over on this phone. */
+export async function signOutOrReset() {
+  if (!DEMO) {
+    await supabase.auth.signOut();
+    return;
+  }
+  const { resetDemo } = await import('./demo/backend');
+  await resetDemo();
+  await AsyncStorage.multiRemove([FIRST_CAPTURE_KEY]);
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.replace('/');
+}

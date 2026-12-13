@@ -19,11 +19,11 @@ import {
   type Profile,
   type RideRow,
 } from '../../lib/api';
-import { useAuth, useUserId } from '../../lib/auth';
+import { signOutOrReset, useAuth, useUserId } from '../../lib/auth';
+import { DEMO } from '../../lib/demo/flag';
 import { confirm, notify } from '../../lib/dialog';
 import { copyInvite, inviteUrl, shareInvite } from '../../lib/invite';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
-import { supabase } from '../../lib/supabase';
 import { C, F, PALETTE } from '../../lib/theme';
 
 export default function ProfileScreen() {
@@ -237,6 +237,7 @@ export default function ProfileScreen() {
               </View>
               <Button label="Invite riders" onPress={() => invite(c)} style={{ height: 46 }} />
               <Muted numberOfLines={1}>{inviteUrl(c.code)}</Muted>
+              {DEMO ? <Muted style={{ fontSize: 12 }}>Demo: invite links only work on this phone.</Muted> : null}
             </View>
           ))}
           <View style={st.club}>
@@ -346,7 +347,19 @@ export default function ProfileScreen() {
           <Button label="Send" onPress={submitFeedback} busy={fbBusy} style={{ height: 46 }} />
         </View>
 
-        <Button label="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} style={{ marginTop: 8 }} />
+        {DEMO ? (
+          <Muted style={{ fontSize: 12, color: C.textSoft }}>
+            Demo mode: your rivals are computer riders, and everything is saved on this phone only.
+          </Muted>
+        ) : null}
+        <Button
+          label={DEMO ? 'Start demo over' : 'Sign out'}
+          variant="secondary"
+          onPress={async () => {
+            if (!DEMO || (await confirm('Start the demo over?', 'Your name, territory, rides and clubs on this phone will be cleared.', 'Start over', true))) signOutOrReset();
+          }}
+          style={{ marginTop: 8 }}
+        />
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,67 +1,27 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import type {
+  CaptureEvent,
+  Club,
+  FeedbackContext,
+  Hex,
+  ImportResponse,
+  LeaderRow,
+  MyStats,
+  MyToday,
+  PointsResponse,
+  Profile,
+  RideFile,
+  RideRow,
+  SeasonRow,
+  UploadPoint,
+} from './api.types';
+import { DEMO } from './demo/flag';
 import { supabase } from './supabase';
 
-export type Hex = { h3: string; owner: string; color: string; boundary: [number, number][] };
+export * from './api.types';
 
-export type LeaderRow = {
-  rank: number;
-  user_id: string;
-  username: string;
-  color: string;
-  hexes: number;
-  points: number;
-  riders: number;
-};
-
-export type SeasonRow = {
-  rank: number;
-  user_id: string;
-  username: string;
-  color: string;
-  points: number;
-  days_in_top10: number;
-};
-
-export type MyToday = { rank: number | null; hexes: number; riders: number };
-export type MyStats = { season_points: number; season_rank: number | null; season_distance_m: number; season_hexes: number };
-export type Profile = { id: string; username: string; color: string; onboarded: boolean };
-export type Club = { id: string; name: string; code: string; role: 'owner' | 'member'; members: number };
-export type RideRow = {
-  id: string;
-  started_at: string;
-  ended_at: string | null;
-  distance_m: number;
-  hexes_captured: number;
-  loops_closed: number;
-  source: 'live' | 'import';
-  status: 'active' | 'finished';
-};
-
-export type CaptureEvent =
-  | { type: 'captured'; hexes: number; stolen: { username: string; count: number }[] }
-  | { type: 'too_big'; areaKm2: number }
-  | { type: 'too_small' };
-
-export type PointsResponse = {
-  accepted: number;
-  distanceM: number;
-  hexesCaptured: number;
-  loopsClosed: number;
-  trailStart: { lat: number; lng: number } | null;
-  openDistanceM: number;
-  events: CaptureEvent[];
-  warning: string | null;
-};
-
-export type ImportResponse = {
-  rideId: string;
-  distanceM: number;
-  hexesCaptured: number;
-  loopsClosed: number;
-  events: CaptureEvent[];
-};
-
-export type UploadPoint = { lat: number; lng: number; t: number; acc: number | null; mocked?: boolean };
+/** Demo mode runs the game on the phone; loaded only when demo mode is on. */
+const demo = () => import('./demo/backend');
 
 function unwrap<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
@@ -75,6 +35,7 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 // ---------------------------------------------------------------------------
 
 export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }): Promise<Hex[]> {
+  if (DEMO) return (await demo()).getHexes(b);
   const rows = unwrap(
     await supabase.rpc('get_hexes', { min_lat: b.minLat, min_lng: b.minLng, max_lat: b.maxLat, max_lng: b.maxLng }),
   ) as Hex[] | null;
@@ -82,23 +43,27 @@ export async function getHexes(b: { minLat: number; minLng: number; maxLat: numb
 }
 
 export async function getTodayLeaderboard(near?: { lat: number; lng: number }): Promise<LeaderRow[]> {
+  if (DEMO) return (await demo()).getTodayLeaderboard(near);
   const args = near ? { center_lat: near.lat, center_lng: near.lng, radius_km: 25 } : {};
   const rows = (unwrap(await supabase.rpc('get_today_leaderboard', args)) ?? []) as LeaderRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), hexes: num(r.hexes), points: num(r.points), riders: num(r.riders) }));
 }
 
 export async function getSeasonLeaderboard(): Promise<SeasonRow[]> {
+  if (DEMO) return (await demo()).getSeasonLeaderboard();
   const rows = (unwrap(await supabase.rpc('get_season_leaderboard')) ?? []) as SeasonRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), points: num(r.points), days_in_top10: num(r.days_in_top10) }));
 }
 
 export async function getMyToday(): Promise<MyToday> {
+  if (DEMO) return (await demo()).getMyToday();
   const rows = (unwrap(await supabase.rpc('get_my_today')) ?? []) as MyToday[];
   const r = rows[0];
   return { rank: r?.rank == null ? null : num(r.rank), hexes: num(r?.hexes), riders: num(r?.riders) };
 }
 
 export async function getMyStats(): Promise<MyStats> {
+  if (DEMO) return (await demo()).getMyStats();
   const rows = (unwrap(await supabase.rpc('get_my_stats')) ?? []) as MyStats[];
   const r = rows[0];
   return {
@@ -110,12 +75,14 @@ export async function getMyStats(): Promise<MyStats> {
 }
 
 export async function getProfile(id: string): Promise<Profile | null> {
+  if (DEMO) return (await demo()).getProfile(id);
   const { data, error } = await supabase.from('profiles').select('id, username, color, onboarded').eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
   return data;
 }
 
 export async function updateProfile(id: string, patch: Partial<Pick<Profile, 'username' | 'color' | 'onboarded'>>) {
+  if (DEMO) return (await demo()).updateProfile(id, patch);
   const { error } = await supabase.from('profiles').update(patch).eq('id', id);
   if (error) {
     if (error.code === '23505') throw new Error('That name is taken.');
@@ -125,6 +92,7 @@ export async function updateProfile(id: string, patch: Partial<Pick<Profile, 'us
 }
 
 export async function getRecentRides(userId: string): Promise<RideRow[]> {
+  if (DEMO) return (await demo()).getRecentRides();
   const { data, error } = await supabase
     .from('rides')
     .select('id, started_at, ended_at, distance_m, hexes_captured, loops_closed, source, status')
@@ -140,16 +108,19 @@ export async function getRecentRides(userId: string): Promise<RideRow[]> {
 // ---------------------------------------------------------------------------
 
 export async function getMyClubs(): Promise<Club[]> {
+  if (DEMO) return (await demo()).getMyClubs();
   const rows = (unwrap(await supabase.rpc('get_my_clubs')) ?? []) as Club[];
   return rows.map((c) => ({ ...c, members: num(c.members) }));
 }
 
 export async function clubPreview(code: string): Promise<{ name: string; members: number } | null> {
+  if (DEMO) return (await demo()).clubPreview(code);
   const rows = (unwrap(await supabase.rpc('club_preview', { p_code: code })) ?? []) as { name: string; members: number }[];
   return rows[0] ? { name: rows[0].name, members: num(rows[0].members) } : null;
 }
 
 export async function createClub(name: string): Promise<{ id: string; name: string; code: string }> {
+  if (DEMO) return (await demo()).createClub(name);
   const { data, error } = await supabase.rpc('create_club', { p_name: name });
   if (error) {
     if (error.code === '23514') throw new Error('Club names are 3–40 characters.');
@@ -159,20 +130,24 @@ export async function createClub(name: string): Promise<{ id: string; name: stri
 }
 
 export async function joinClub(code: string): Promise<{ id: string; name: string }> {
+  if (DEMO) return (await demo()).joinClub(code);
   const rows = unwrap(await supabase.rpc('join_club', { p_code: code })) as { id: string; name: string }[];
   return rows[0];
 }
 
 export async function leaveClub(clubId: string) {
+  if (DEMO) return (await demo()).leaveClub(clubId);
   unwrap(await supabase.rpc('leave_club', { p_club: clubId }));
 }
 
 export async function getClubToday(clubId: string): Promise<LeaderRow[]> {
+  if (DEMO) return (await demo()).getClubToday(clubId);
   const rows = (unwrap(await supabase.rpc('get_club_today', { p_club: clubId })) ?? []) as LeaderRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), hexes: num(r.hexes), points: 0, riders: num(r.riders) }));
 }
 
 export async function getClubSeason(clubId: string): Promise<SeasonRow[]> {
+  if (DEMO) return (await demo()).getClubSeason(clubId);
   const rows = (unwrap(await supabase.rpc('get_club_season', { p_club: clubId })) ?? []) as SeasonRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), points: num(r.points), days_in_top10: num(r.days_in_top10) }));
 }
@@ -198,16 +173,14 @@ async function rideCall<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export const startRide = () => rideCall<{ rideId: string }>({ action: 'start' });
-export const sendPoints = (rideId: string, points: UploadPoint[]) =>
-  rideCall<PointsResponse>({ action: 'points', rideId, points });
-export const finishRide = (rideId: string) => rideCall<RideRow>({ action: 'finish', rideId });
-export type RideFile = { name: string; text?: string; base64?: string };
-export const importRide = (file: RideFile) => rideCall<ImportResponse>({ action: 'import', file });
-
-export type FeedbackContext = { kind: 'bug' | 'idea'; screen?: string; platform?: string; appVersion?: string; userAgent?: string };
-export const sendFeedback = (message: string, context: FeedbackContext) =>
-  rideCall<{ ok: boolean; filed: boolean }>({ action: 'feedback', message, context });
+export const startRide = async () => (DEMO ? (await demo()).startRide() : rideCall<{ rideId: string }>({ action: 'start' }));
+export const sendPoints = async (rideId: string, points: UploadPoint[]) =>
+  DEMO ? (await demo()).sendPoints(rideId, points) : rideCall<PointsResponse>({ action: 'points', rideId, points });
+export const finishRide = async (rideId: string) => (DEMO ? (await demo()).finishRide(rideId) : rideCall<RideRow>({ action: 'finish', rideId }));
+export const importRide = async (file: RideFile) =>
+  DEMO ? (await demo()).importRide(file) : rideCall<ImportResponse>({ action: 'import', file });
+export const sendFeedback = async (message: string, context: FeedbackContext) =>
+  DEMO ? (await demo()).sendFeedback(message, context) : rideCall<{ ok: boolean; filed: boolean }>({ action: 'feedback', message, context });
 
 /** One-line description of a capture event, for toasts and alerts. */
 export function describeEvent(e: CaptureEvent): { title: string; detail: string } {

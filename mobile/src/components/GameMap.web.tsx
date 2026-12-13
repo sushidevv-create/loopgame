@@ -75,15 +75,19 @@ export function GameMap({
     cb.current = { onRegionChange, onUserPan };
   });
   const pendingCenter = useRef<{ p: LatLng; zoomIn?: boolean } | null>(null);
+  /** Zoom the map is heading to, so a new position mid-animation doesn't cancel a zoom-in. */
+  const zoomTarget = useRef<number | null>(null);
 
   useImperativeHandle(ref, () => ({
     centerOn: (p, zoomIn) => {
       const m = map.current;
       if (!m) {
-        pendingCenter.current = { p, zoomIn };
+        pendingCenter.current = { p, zoomIn: zoomIn || pendingCenter.current?.zoomIn };
         return;
       }
-      m.easeTo({ center: lngLat(p), zoom: zoomIn ? STREET_ZOOM : m.getZoom(), duration: 500 });
+      const zoom = zoomIn ? STREET_ZOOM : m.isMoving() && zoomTarget.current != null ? zoomTarget.current : m.getZoom();
+      zoomTarget.current = zoom;
+      m.easeTo({ center: lngLat(p), zoom, duration: 500 });
     },
   }));
 
