@@ -10,7 +10,8 @@
     "backgroundColor": "#0E1116",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.loop.rides"
+      "bundleIdentifier": "app.loop.rides",
+      "config": { "usesNonExemptEncryption": false }
     },
     "android": {
       "package": "app.loop.rides",
@@ -38,7 +39,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "LOOP uses your location while you ride to draw your trail and capture territory."
+          "locationWhenInUsePermission": "LOOP uses your location while you ride to draw your trail and capture territory.",
+          "locationAlwaysAndWhenInUsePermission": "Choose Always so LOOP keeps recording your ride when your phone is locked. LOOP only uses your location while a ride is running.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false
         }
       ]
     ],

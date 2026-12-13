@@ -6,6 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+// Registers the background ride-location task at start-up (iPhone screen-off recording).
+import '../lib/location';
 import { Body, Button, Display } from '../components/ui';
 import { joinClub } from '../lib/api';
 import { AuthProvider, signOutOrReset, useAuth } from '../lib/auth';

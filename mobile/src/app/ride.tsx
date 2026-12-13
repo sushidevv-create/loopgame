@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../components/GameMap';
 import { HexScene } from '../components/HexScene';
@@ -17,7 +17,7 @@ import { isSport, SPORT_LABEL, SPORT_MAX_KMH, SPORT_VERB, useSport } from '../li
 import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
-import { requestPermission, watchPosition, type Fix } from '../lib/location';
+import { requestPermission, watchPosition, type Fix, type RecordingMode } from '../lib/location';
 import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
 import { C, F, GAME } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
@@ -66,6 +66,10 @@ export default function RideScreen() {
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [offline, setOffline] = useState(false);
   const [weakGps, setWeakGps] = useState(false);
+  const [mode, setMode] = useState<RecordingMode | null>(null);
+  // Lets GPS fixes trigger an upload: on a locked iPhone, timers may not run but location updates do.
+  const flushRef = useRef<() => unknown>(() => {});
+  const lastFlushAt = useRef(0);
   const [follow, setFollow] = useState(true);
   const [celebrate, setCelebrate] = useState<number | null>(null);
 
@@ -153,6 +157,10 @@ export default function RideScreen() {
     }
     lastGood.current = { p, t: f.t };
     setTrail((tr) => (tr.length > 5000 ? [...tr.slice(-4000), p] : [...tr, p]));
+    if (f.t - lastFlushAt.current > FLUSH_EVERY_MS) {
+      lastFlushAt.current = f.t;
+      flushRef.current();
+    }
     if (followRef.current && !firstFix.current) map.current?.centerOn(p);
   }, [maxSpeedMps]);
 
@@ -162,12 +170,16 @@ export default function RideScreen() {
       const target = async (p: { lat: number; lng: number }) => (await import('../lib/demo/backend')).nearestRivalHex(p, sport);
       return simulateRide(simStart.current, sport, onFix, target);
     }
-    return watchPosition(onFix, (message, fatal) => {
-      if (fatal) {
-        setError(message);
-        setPhase('error');
-      } else setWeakGps(true);
-    });
+    return watchPosition(
+      onFix,
+      (message, fatal) => {
+        if (fatal) {
+          setError(message);
+          setPhase('error');
+        } else setWeakGps(true);
+      },
+      setMode,
+    );
   }, [phase, onFix, simulated, sport]);
 
   // ---- timer -------------------------------------------------------------
@@ -216,6 +228,9 @@ export default function RideScreen() {
       sending.current = false;
     }
   }, [rideId, showToast]);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   useEffect(() => {
     if (!rideId) return;
@@ -400,6 +415,21 @@ export default function RideScreen() {
               </View>
             </View>
           </View>
+        ) : null}
+
+        {Platform.OS === 'ios' && mode === 'foreground' && !simulated ? (
+          <View style={st.warn}>
+            <AlertIcon size={18} color="#FF8A4C" />
+            <View style={{ flex: 1, gap: 6 }}>
+              <Body style={{ fontSize: 13 }}>Locking your phone pauses recording. Set LOOP’s location to Always to keep recording.</Body>
+              <Pressable accessibilityRole="button" onPress={() => Linking.openSettings()} style={[st.warnBtn, { alignSelf: 'flex-start' }]}>
+                <Text style={{ fontFamily: F.bodyBold, color: C.accentInk, fontSize: 13 }}>Open Settings</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        {mode === 'background' && !toast ? (
+          <Muted style={{ textAlign: 'center' }}>Recording carries on with your phone locked.</Muted>
         ) : null}
 
         {toast ? <Toast title={toast.title} detail={toast.detail} kind={toast.kind} /> : null}

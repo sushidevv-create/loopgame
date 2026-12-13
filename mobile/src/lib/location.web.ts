@@ -4,6 +4,8 @@
 
 export type Fix = { lat: number; lng: number; t: number; acc: number | null; speed: number | null; mocked?: boolean };
 export type Permission = 'granted' | 'denied' | 'undetermined';
+/** 'background': keeps recording with the screen off. 'foreground': only while the app is on screen. */
+export type RecordingMode = 'background' | 'foreground';
 
 const toFix = (p: GeolocationPosition): Fix => ({
   lat: p.coords.latitude,
@@ -48,7 +50,13 @@ export function currentPosition(): Promise<Fix | null> {
   });
 }
 
-export function watchPosition(onFix: (f: Fix) => void, onError?: (message: string, fatal: boolean) => void): () => void {
+/** Streams GPS fixes while riding. Browsers only record while the page is on screen (`onMode` says so). */
+export function watchPosition(
+  onFix: (f: Fix) => void,
+  onError?: (message: string, fatal: boolean) => void,
+  onMode?: (mode: RecordingMode) => void,
+): () => void {
+  onMode?.('foreground');
   if (!hasGeo()) {
     onError?.('This browser has no location support.', true);
     return () => {};
