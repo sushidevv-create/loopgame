@@ -2,14 +2,17 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import type {
   CaptureEvent,
   Club,
+  ClubMember,
   FeedbackContext,
   Hex,
   ImportResponse,
+  JoinRequest,
   LeaderRow,
   MyStats,
   MyToday,
   PointsResponse,
   Profile,
+  PublicClub,
   RideFile,
   RideRow,
   SeasonRow,
@@ -111,7 +114,7 @@ export async function getRecentRides(userId: string): Promise<RideRow[]> {
 export async function getMyClubs(): Promise<Club[]> {
   if (DEMO) return (await demo()).getMyClubs();
   const rows = (unwrap(await supabase.rpc('get_my_clubs')) ?? []) as Club[];
-  return rows.map((c) => ({ ...c, members: num(c.members) }));
+  return rows.map((c) => ({ ...c, members: num(c.members), requests: num(c.requests), is_public: !!c.is_public }));
 }
 
 export async function clubPreview(code: string): Promise<{ name: string; members: number } | null> {
@@ -134,6 +137,58 @@ export async function joinClub(code: string): Promise<{ id: string; name: string
   if (DEMO) return (await demo()).joinClub(code);
   const rows = unwrap(await supabase.rpc('join_club', { p_code: code })) as { id: string; name: string }[];
   return rows[0];
+}
+
+export async function listPublicClubs(search?: string): Promise<PublicClub[]> {
+  if (DEMO) return (await demo()).listPublicClubs(search);
+  const rows = (unwrap(await supabase.rpc('list_public_clubs', { p_search: search?.trim() || null })) ?? []) as PublicClub[];
+  return rows.map((r) => ({ ...r, members: Number(r.members) }));
+}
+
+export async function requestJoinClub(clubId: string) {
+  if (DEMO) return (await demo()).requestJoinClub(clubId);
+  unwrap(await supabase.rpc('request_join_club', { p_club: clubId }));
+}
+
+export async function cancelJoinRequest(clubId: string) {
+  if (DEMO) return (await demo()).cancelJoinRequest(clubId);
+  unwrap(await supabase.rpc('cancel_join_request', { p_club: clubId }));
+}
+
+export async function getJoinRequests(clubId: string): Promise<JoinRequest[]> {
+  if (DEMO) return (await demo()).getJoinRequests(clubId);
+  return (unwrap(await supabase.rpc('get_join_requests', { p_club: clubId })) ?? []) as JoinRequest[];
+}
+
+export async function answerJoinRequest(clubId: string, userId: string, accept: boolean) {
+  if (DEMO) return (await demo()).answerJoinRequest(clubId, userId, accept);
+  unwrap(await supabase.rpc('answer_join_request', { p_club: clubId, p_user: userId, p_accept: accept }));
+}
+
+export async function getClubMembers(clubId: string): Promise<ClubMember[]> {
+  if (DEMO) return (await demo()).getClubMembers(clubId);
+  return (unwrap(await supabase.rpc('get_club_members', { p_club: clubId })) ?? []) as ClubMember[];
+}
+
+export async function setClubPublic(clubId: string, isPublic: boolean) {
+  if (DEMO) return (await demo()).setClubPublic(clubId, isPublic);
+  unwrap(await supabase.rpc('set_club_public', { p_club: clubId, p_public: isPublic }));
+}
+
+export async function renameClub(clubId: string, name: string) {
+  if (DEMO) return (await demo()).renameClub(clubId, name);
+  const { error } = await supabase.rpc('rename_club', { p_club: clubId, p_name: name });
+  if (error) throw new Error(error.code === '23514' ? 'Club names are 3–40 characters.' : error.message);
+}
+
+export async function resetClubCode(clubId: string): Promise<string> {
+  if (DEMO) return (await demo()).resetClubCode(clubId);
+  return unwrap(await supabase.rpc('reset_club_code', { p_club: clubId })) as string;
+}
+
+export async function removeClubMember(clubId: string, userId: string) {
+  if (DEMO) return (await demo()).removeClubMember(clubId, userId);
+  unwrap(await supabase.rpc('remove_club_member', { p_club: clubId, p_user: userId }));
 }
 
 export async function leaveClub(clubId: string) {

@@ -83,6 +83,8 @@ class Backend:
             return [{"season_points": 1240, "season_rank": 1, "season_distance_m": 642000, "season_hexes": 3918}]
         if name == "get_my_clubs":
             return self.clubs
+        if name == "list_public_clubs":
+            return [{"id": "club-9", "name": "Canal Runners", "members": 8, "requested": False}]
         if name == "club_preview":
             return [{"name": "Sunday Riders", "members": 12}]
         if name == "join_club":

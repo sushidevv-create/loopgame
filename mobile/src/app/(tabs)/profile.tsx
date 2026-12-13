@@ -22,7 +22,9 @@ import { DEMO } from '../../lib/demo/flag';
 import { SPORT_LABEL, useSport } from '../../lib/sport';
 import { SportSwitch } from '../../components/SportSwitch';
 import { BikeIcon, FootIcon } from '../../components/Icons';
+import { ClubCard } from '../../components/ClubCard';
 import { InstallCard } from '../../components/InstallCard';
+import { JoinClubs } from '../../components/JoinClubs';
 import { confirm, notify } from '../../lib/dialog';
 import { copyInvite, inviteUrl, shareInvite } from '../../lib/invite';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
@@ -40,6 +42,7 @@ export default function ProfileScreen() {
   const [stats, setStats] = useState<MyStats | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadCount, setLoadCount] = useState(0);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
 
@@ -52,6 +55,7 @@ export default function ProfileScreen() {
       setStats(s);
       setRides(r);
       setClubs(c);
+      setLoadCount((n) => n + 1);
     } catch (e) {
       notify('Could not load your profile', e instanceof Error ? e.message : String(e));
     } finally {
@@ -202,26 +206,15 @@ export default function ProfileScreen() {
 
         <View style={{ gap: 10 }}>
           <Body style={st.sectionTitle}>{clubs.length === 1 ? 'Your club' : 'Your clubs'}</Body>
+          {clubs.length === 0 ? <Muted>You’re not in a club yet. Join one below or start your own.</Muted> : null}
           {clubs.map((c) => (
-            <View key={c.id} style={st.club}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Display style={{ fontSize: 18 }} numberOfLines={1}>
-                    {c.name}
-                  </Display>
-                  <Muted>
-                    {c.members} rider{c.members === 1 ? '' : 's'}
-                    {c.role === 'owner' ? ', created by you' : ''}
-                  </Muted>
-                </View>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Leave ${c.name}`} onPress={() => leave(c)} style={st.linkBtn}>
-                  <Muted style={{ fontSize: 13 }}>Leave</Muted>
-                </Pressable>
-              </View>
-              <Button label="Invite riders" onPress={() => invite(c)} style={{ height: 46 }} />
-              <Muted numberOfLines={1}>{inviteUrl(c.code)}</Muted>
-            </View>
+            <ClubCard key={c.id} club={c} onInvite={invite} onLeave={leave} onChanged={load} />
           ))}
+        </View>
+
+        <JoinClubs refreshKey={loadCount} />
+
+        <View style={{ gap: 10 }}>
           <View style={st.club}>
             <Body style={{ fontFamily: F.bodySemi }}>{clubs.length ? 'Start another club' : 'Start a club'}</Body>
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -239,7 +232,7 @@ export default function ProfileScreen() {
                 <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Create</Text>
               </Pressable>
             </View>
-            <Body style={{ fontFamily: F.bodySemi, marginTop: 6 }}>Join with an invite</Body>
+            <Body style={{ fontFamily: F.bodySemi, marginTop: 6 }}>Have an invite link?</Body>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TextInput
                 value={joinCode}

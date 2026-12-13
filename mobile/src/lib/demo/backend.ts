@@ -7,14 +7,17 @@ import type { Loop, Pt, Step } from '../../../../supabase/functions/_shared/capt
 import type {
   CaptureEvent,
   Club,
+  ClubMember,
   FeedbackContext,
   Hex,
   ImportResponse,
+  JoinRequest,
   LeaderRow,
   MyStats,
   MyToday,
   PointsResponse,
   Profile,
+  PublicClub,
   RideFile,
   RideRow,
   SeasonRow,
@@ -61,7 +64,16 @@ const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 800 }; // foot
 /** `at`: when the owner took it (ms), so a later re-check of an old path pass never steals it back. */
 type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][]; at?: number };
 type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
-type DemoClub = { id: string; name: string; code: string; createdBy: string | null; members: { id: string; role: 'owner' | 'member'; at: number }[] };
+type DemoClub = {
+  id: string;
+  name: string;
+  code: string;
+  createdBy: string | null;
+  members: { id: string; role: 'owner' | 'member'; at: number }[];
+  isPublic?: boolean;
+  /** Riders waiting to join (id, when they asked). */
+  requests?: { id: string; at: number }[];
+};
 type Rider = { id: string; username: string; color: string; sport?: Sport };
 type PerSport<T> = Record<Sport, T>;
 
@@ -424,13 +436,169 @@ export async function getRecentRides(): Promise<RideRow[]> {
 // Clubs (local only: invite links work on this phone)
 // ---------------------------------------------------------------------------
 
-const DEMO_CLUB = 'Demo Riders';
+const DEMO_CLUB = 'Weekend Riders';
+// Public clubs run by computer riders, so the 'Join a club' list has something in it.
+const CPU_CLUBS = ['Sunday Spinners', 'Canal Runners', 'Early Birds'];
+// Computer club owners answer a request after this long.
+const CPU_ANSWER_MS = 15_000;
+
+function ensureCpuClubs(s: State) {
+  for (const name of CPU_CLUBS) {
+    if (s.clubs.some((c) => c.name === name && c.createdBy !== DEMO_ME)) continue;
+    const pool = name === 'Canal Runners' ? rivalsOf(s, 'foot') : name === 'Sunday Spinners' ? rivalsOf(s, 'bike') : s.rivals;
+    const members = pool.slice(0, 4);
+    if (!members.length) continue;
+    s.clubs.push({
+      id: rid(),
+      name,
+      code: newCode(),
+      createdBy: members[0].id,
+      isPublic: true,
+      requests: [],
+      members: members.map((m, i) => ({ id: m.id, role: i === 0 ? ('owner' as const) : ('member' as const), at: i })),
+    });
+  }
+}
+
+/** Computer-run clubs accept your request after a short wait; your own clubs get a rival asking to join. */
+function settleRequests(s: State) {
+  const now = Date.now();
+  let moved = false;
+  for (const c of s.clubs) {
+    if (c.createdBy === DEMO_ME) continue;
+    const mine = c.requests?.find((r) => r.id === DEMO_ME);
+    if (mine && now - mine.at > CPU_ANSWER_MS) {
+      c.requests = c.requests!.filter((r) => r.id !== DEMO_ME);
+      if (!c.members.some((m) => m.id === DEMO_ME)) c.members.push({ id: DEMO_ME, role: 'member', at: now });
+      moved = true;
+    }
+  }
+  if (moved) changed();
+}
 
 export async function getMyClubs(): Promise<Club[]> {
   const s = await load();
+  settleRequests(s);
   return s.clubs
     .filter((c) => c.members.some((m) => m.id === DEMO_ME))
-    .map((c) => ({ id: c.id, name: c.name, code: c.code, role: c.members.find((m) => m.id === DEMO_ME)!.role, members: c.members.length }));
+    .map((c) => {
+      const role = c.members.find((m) => m.id === DEMO_ME)!.role;
+      return {
+        id: c.id,
+        name: c.name,
+        code: c.code,
+        role,
+        members: c.members.length,
+        is_public: !!c.isPublic,
+        requests: role === 'owner' ? (c.requests?.length ?? 0) : 0,
+      };
+    });
+}
+
+export async function listPublicClubs(search?: string): Promise<PublicClub[]> {
+  const s = await load();
+  ensureCpuClubs(s);
+  settleRequests(s);
+  const q = search?.trim().toLowerCase() ?? '';
+  return s.clubs
+    .filter((c) => c.isPublic && !c.members.some((m) => m.id === DEMO_ME) && (!q || c.name.toLowerCase().includes(q)))
+    .sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name))
+    .map((c) => ({ id: c.id, name: c.name, members: c.members.length, requested: !!c.requests?.some((r) => r.id === DEMO_ME) }));
+}
+
+function club(s: State, id: string) {
+  const c = s.clubs.find((x) => x.id === id);
+  if (!c) throw new Error('That club no longer exists.');
+  return c;
+}
+
+function owned(s: State, id: string) {
+  const c = club(s, id);
+  if (!c.members.some((m) => m.id === DEMO_ME && m.role === 'owner')) throw new Error('Only the club owner can do that.');
+  return c;
+}
+
+export async function requestJoinClub(clubId: string) {
+  const s = await load();
+  const c = club(s, clubId);
+  if (!c.isPublic) throw new Error('That club isn’t taking requests.');
+  if (c.members.some((m) => m.id === DEMO_ME)) return;
+  c.requests = [...(c.requests ?? []).filter((r) => r.id !== DEMO_ME), { id: DEMO_ME, at: Date.now() }];
+  changed();
+}
+
+export async function cancelJoinRequest(clubId: string) {
+  const s = await load();
+  const c = club(s, clubId);
+  c.requests = (c.requests ?? []).filter((r) => r.id !== DEMO_ME);
+  changed();
+}
+
+export async function getJoinRequests(clubId: string): Promise<JoinRequest[]> {
+  const s = await load();
+  const c = owned(s, clubId);
+  return (c.requests ?? []).flatMap((r) => {
+    const who = riderOf(s, r.id);
+    return who ? [{ user_id: r.id, username: who.username, color: who.color, created_at: new Date(r.at).toISOString() }] : [];
+  });
+}
+
+export async function answerJoinRequest(clubId: string, userId: string, accept: boolean) {
+  const s = await load();
+  const c = owned(s, clubId);
+  if (!c.requests?.some((r) => r.id === userId)) throw new Error('That request is no longer waiting.');
+  c.requests = c.requests.filter((r) => r.id !== userId);
+  if (accept && !c.members.some((m) => m.id === userId)) c.members.push({ id: userId, role: 'member', at: Date.now() });
+  changed();
+}
+
+export async function getClubMembers(clubId: string): Promise<ClubMember[]> {
+  const s = await load();
+  const c = club(s, clubId);
+  if (!c.members.some((m) => m.id === DEMO_ME)) return [];
+  return [...c.members]
+    .sort((a, b) => (a.role === b.role ? a.at - b.at : a.role === 'owner' ? -1 : 1))
+    .flatMap((m) => {
+      const who = riderOf(s, m.id);
+      return who ? [{ user_id: m.id, username: who.username, color: who.color, role: m.role, joined_at: new Date(m.at).toISOString() }] : [];
+    });
+}
+
+export async function setClubPublic(clubId: string, isPublic: boolean) {
+  const s = await load();
+  const c = owned(s, clubId);
+  c.isPublic = isPublic;
+  if (!isPublic) c.requests = [];
+  else if (!c.requests?.length) {
+    // Someone notices your club straight away, so there's a request to answer.
+    const asker = s.rivals.find((r) => !c.members.some((m) => m.id === r.id));
+    if (asker) c.requests = [{ id: asker.id, at: Date.now() }];
+  }
+  changed();
+}
+
+export async function renameClub(clubId: string, name: string) {
+  const s = await load();
+  const n = name.trim();
+  if (n.length < 3 || n.length > 40) throw new Error('Club names are 3–40 characters.');
+  owned(s, clubId).name = n;
+  changed();
+}
+
+export async function resetClubCode(clubId: string) {
+  const s = await load();
+  const c = owned(s, clubId);
+  c.code = newCode();
+  changed();
+  return c.code;
+}
+
+export async function removeClubMember(clubId: string, userId: string) {
+  const s = await load();
+  const c = owned(s, clubId);
+  if (userId === DEMO_ME) throw new Error('You can’t remove yourself. Leave the club instead.');
+  c.members = c.members.filter((m) => m.id !== userId || m.role === 'owner');
+  changed();
 }
 
 export async function clubPreview(code: string) {
@@ -470,6 +638,7 @@ export async function joinClub(code: string) {
     }
   }
   if (!c.members.some((m) => m.id === DEMO_ME)) c.members.push({ id: DEMO_ME, role: 'member', at: Date.now() });
+  c.requests = (c.requests ?? []).filter((r) => r.id !== DEMO_ME);
   changed();
   return { id: c.id, name: c.name };
 }

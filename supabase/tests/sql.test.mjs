@@ -150,3 +150,69 @@ test("closing a round awards points once", async () => {
   assert.equal((await db.query("select close_round(today_utc()-1) as n")).rows[0].n, 1);
   assert.equal((await db.query("select close_round(today_utc()-1) as n")).rows[0].n, 0);
 });
+
+test("clubs: public listing, join requests and owner controls", async () => {
+  const db = await setup();
+  const C = "33333333-3333-3333-3333-333333333333";
+  await db.exec(`insert into auth.users values ('${C}');`);
+  const club = (await as(db, "authenticated", A, "select * from create_club('Open Riders')"))[0];
+  const list = (uid) => as(db, "authenticated", uid, "select * from list_public_clubs()");
+
+  // Private by default: not listed, and requests are refused.
+  assert.equal((await list(B)).length, 0);
+  await assert.rejects(as(db, "authenticated", B, `select request_join_club('${club.id}')`), /isn't taking requests/);
+
+  // Only the owner can list it publicly.
+  await assert.rejects(as(db, "authenticated", B, `select set_club_public('${club.id}', true)`), /Only the club owner/);
+  await as(db, "authenticated", A, `select set_club_public('${club.id}', true)`);
+  const seen = await list(B);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].name, "Open Riders");
+  assert.equal(seen[0].requested, false);
+  assert.equal((await list(A)).length, 0, "members don't see their own club in the list");
+  assert.equal((await as(db, "authenticated", B, "select * from list_public_clubs('wheel')")).length, 0, "search filters by name");
+
+  // B asks; the owner sees the request; others can't.
+  await as(db, "authenticated", B, `select request_join_club('${club.id}')`);
+  assert.equal((await list(B))[0].requested, true);
+  assert.equal((await as(db, "authenticated", A, "select * from get_my_clubs()"))[0].requests, 1);
+  assert.equal((await as(db, "authenticated", A, `select * from get_join_requests('${club.id}')`)).length, 1);
+  assert.equal((await as(db, "authenticated", C, `select * from get_join_requests('${club.id}')`)).length, 0);
+  await assert.rejects(as(db, "authenticated", C, `select answer_join_request('${club.id}', '${B}', true)`), /Only the club owner/);
+
+  // Accept: B is a member, the request is gone, and B can see the board.
+  await as(db, "authenticated", A, `select answer_join_request('${club.id}', '${B}', true)`);
+  assert.equal((await as(db, "authenticated", B, "select * from get_my_clubs()")).length, 1);
+  assert.equal((await as(db, "authenticated", A, `select * from get_join_requests('${club.id}')`)).length, 0);
+  assert.equal((await as(db, "authenticated", B, `select * from get_club_members('${club.id}')`)).length, 2);
+  assert.equal((await as(db, "authenticated", C, `select * from get_club_members('${club.id}')`)).length, 0, "non-members can't list members");
+
+  // Decline: C asks, owner declines, C is not a member.
+  await as(db, "authenticated", C, `select request_join_club('${club.id}')`);
+  await as(db, "authenticated", A, `select answer_join_request('${club.id}', '${C}', false)`);
+  assert.equal((await as(db, "authenticated", C, "select * from get_my_clubs()")).length, 0);
+
+  // Cancel, and going private clears waiting requests.
+  await as(db, "authenticated", C, `select request_join_club('${club.id}')`);
+  await as(db, "authenticated", C, `select cancel_join_request('${club.id}')`);
+  assert.equal((await list(C))[0].requested, false);
+  await as(db, "authenticated", C, `select request_join_club('${club.id}')`);
+  await as(db, "authenticated", A, `select set_club_public('${club.id}', false)`);
+  assert.equal((await db.query("select count(*)::int n from club_join_requests")).rows[0].n, 0);
+
+  // Owner: rename, new invite code (old one stops working), remove a member (not themselves).
+  await as(db, "authenticated", A, `select rename_club('${club.id}', '  Night Riders ')`);
+  assert.equal((await as(db, "authenticated", A, "select * from get_my_clubs()"))[0].name, "Night Riders");
+  const code = (await as(db, "authenticated", A, `select reset_club_code('${club.id}') as c`))[0].c;
+  assert.notEqual(code, club.code);
+  await assert.rejects(as(db, "authenticated", C, `select * from join_club('${club.code}')`), /isn't valid/);
+  await as(db, "authenticated", A, `select remove_club_member('${club.id}', '${B}')`);
+  assert.equal((await as(db, "authenticated", B, "select * from get_my_clubs()")).length, 0);
+  await assert.rejects(as(db, "authenticated", A, `select remove_club_member('${club.id}', '${A}')`), /can’t remove yourself/);
+  await assert.rejects(as(db, "authenticated", B, `select rename_club('${club.id}', 'Hacked')`), /Only the club owner/);
+
+  // Requests table is never readable directly, and anonymous visitors get none of this.
+  await denied(as(db, "authenticated", B, "select * from club_join_requests"));
+  await denied(as(db, "anon", "", "select * from list_public_clubs()"));
+  await denied(as(db, "anon", "", `select request_join_club('${club.id}')`));
+});

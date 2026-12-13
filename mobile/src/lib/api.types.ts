@@ -27,7 +27,19 @@ export type SeasonRow = {
 export type MyToday = { rank: number | null; hexes: number; riders: number };
 export type MyStats = { season_points: number; season_rank: number | null; season_distance_m: number; season_hexes: number };
 export type Profile = { id: string; username: string; color: string; onboarded: boolean };
-export type Club = { id: string; name: string; code: string; role: 'owner' | 'member'; members: number };
+export type Club = {
+  id: string;
+  name: string;
+  code: string;
+  role: 'owner' | 'member';
+  members: number;
+  is_public: boolean;
+  /** Join requests waiting (owners only; 0 for members). */
+  requests: number;
+};
+export type PublicClub = { id: string; name: string; members: number; requested: boolean };
+export type JoinRequest = { user_id: string; username: string; color: string; created_at: string };
+export type ClubMember = { user_id: string; username: string; color: string; role: 'owner' | 'member'; joined_at: string };
 export type RideRow = {
   id: string;
   started_at: string;
