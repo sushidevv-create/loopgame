@@ -22,12 +22,12 @@ LOOP_LOG.md, ROADMAP.md, LOOP_PLAYBOOK.md   Working files of the scheduled build
 ## Demo mode (no sign-in, no server)
 
 Set `EXPO_PUBLIC_DEMO=1` when building and the whole game runs on the phone: no sign-in, computer
-rivals that ride loops near you (and steal your ground), a **Demo loop** button that rides a pretend
-loop at 8× speed, local leaderboards, clubs and file import. It uses the same capture engine as the
+rivals that ride loops near you (and steal your ground), local leaderboards, clubs and file import.
+The browser test drives a pretend ride at 8× speed through `/ride?sim=1` (demo builds only; there is no button). It uses the same capture engine as the
 server (`supabase/functions/_shared/capture.ts`). Progress is saved in that browser only.
 
 **Turn it off before real riders join:** remove `EXPO_PUBLIC_DEMO` in Vercel → Settings →
-Environment Variables and redeploy. In demo mode anyone can capture ground without riding.
+Environment Variables and redeploy. In demo mode nothing is checked by a server, so anyone can fake territory.
 
 Check it: `cd mobile && CI=1 EXPO_PUBLIC_DEMO=1 npm run build:web && cd .. && node tools/browser-check/server.mjs mobile/dist & python3 tools/browser-check/demo.py`
 

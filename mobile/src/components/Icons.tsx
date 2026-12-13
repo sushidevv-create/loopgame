@@ -51,6 +51,20 @@ export const FootIcon = ({ size = 24, color = '#fff', strokeWidth = 2 }: P) => (
   </Svg>
 );
 
+/** iPhone's Share symbol: a box with an arrow up. */
+export const ShareIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M12 3v12M8 7l4-4 4 4" />
+    <Path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
+  </Svg>
+);
+
+export const CloseIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+);
+
 export const ClockIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
   <Svg {...base(size, color, strokeWidth)}>
     <Circle cx={12} cy={13} r={8} />

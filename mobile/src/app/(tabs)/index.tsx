@@ -12,10 +12,11 @@ import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { describeEvent, getMyToday, getTodayLeaderboard, importRide, type LeaderRow, type MyToday } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
-import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
+import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
 import { SPORT_LABEL, SPORT_VERB, useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
-import { FIRST_CAPTURE_KEY, LOCATION_OK_KEY } from '../../lib/flags';
+import { FIRST_CAPTURE_KEY, INSTALL_HIDDEN_KEY, LOCATION_OK_KEY } from '../../lib/flags';
+import { InstallCard } from '../../components/InstallCard';
 import { readPickedBase64, readPickedText } from '../../lib/files';
 import { km } from '../../lib/geo';
 import { currentPosition, permissionState, requestPermission } from '../../lib/location';
@@ -34,6 +35,7 @@ export default function MapScreen() {
   const [rivals, setRivals] = useState<LeaderRow[]>([]);
   const [importing, setImporting] = useState(false);
   const [firstGoal, setFirstGoal] = useState(false);
+  const [showInstall, setShowInstall] = useState(false);
   const countdown = useRoundCountdown();
   const { visible, refresh } = useHexes(region, sport);
 
@@ -46,6 +48,15 @@ export default function MapScreen() {
     AsyncStorage.setItem(LOCATION_OK_KEY, '1');
     map.current?.centerOn(p, zoomIn);
     return true;
+  }, []);
+
+  // The home-screen tip shows until the rider hides it (it stays in Profile).
+  useEffect(() => {
+    AsyncStorage.getItem(INSTALL_HIDDEN_KEY).then((v) => setShowInstall(v !== '1'));
+  }, []);
+  const hideInstall = useCallback(() => {
+    setShowInstall(false);
+    AsyncStorage.setItem(INSTALL_HIDDEN_KEY, '1');
   }, []);
 
   // Centre on the rider if location is already allowed; otherwise offer a button (no surprise prompt).
@@ -80,6 +91,9 @@ export default function MapScreen() {
     }
   }, [here, me, sport]);
 
+  // Demo mode: refresh the standing when you or a computer rival captures ground.
+  useEffect(() => (DEMO ? onDemoChange(loadStanding) : undefined), [loadStanding]);
+
   useFocusEffect(
     useCallback(() => {
       loadStanding();
@@ -88,13 +102,6 @@ export default function MapScreen() {
       return () => clearInterval(id);
     }, [loadStanding, refresh]),
   );
-
-  /** Demo loop: a pretend ride starting where you are, or where the map is. */
-  function startDemoLoop() {
-    const zoomed = region && region.latitudeDelta < 0.5;
-    const p = here ?? (zoomed ? { latitude: region.latitude, longitude: region.longitude } : DEMO_FALLBACK);
-    router.push({ pathname: '/ride', params: { sport, sim: '1', lat: String(p.latitude), lng: String(p.longitude) } });
-  }
 
   async function pickAndImport() {
     const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
@@ -139,9 +146,7 @@ export default function MapScreen() {
       ? Platform.OS === 'web'
         ? 'Location is blocked for this site — allow it in your browser settings to ride.'
         : 'Location is off for LOOP — turn it on in Settings to ride.'
-      : DEMO
-        ? `Tap Demo loop to watch a pretend ${sport === 'bike' ? 'ride' : 'run'} capture ground`
-        : `${sport === 'bike' ? 'Ride' : 'Run or walk'} a closed loop to capture everything inside it`;
+      : `${sport === 'bike' ? 'Ride' : 'Run or walk'} a closed loop to capture everything inside it`;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -232,14 +237,8 @@ export default function MapScreen() {
             <LocateIcon color={C.text} />
           </Pressable>
         </View>
-        {DEMO ? (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label="Demo loop" icon={sportIcon} onPress={startDemoLoop} style={{ flex: 1 }} />
-            <Button label="For real" variant="secondary" onPress={() => router.push({ pathname: '/ride', params: { sport } })} style={{ flex: 1, backgroundColor: C.overlay }} />
-          </View>
-        ) : (
-          <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
-        )}
+        {showInstall && !firstGoal ? <InstallCard onDismiss={hideInstall} /> : null}
+        <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
         <Button
           label={importing ? 'Importing…' : 'Import from Strava / Garmin'}
           variant="secondary"

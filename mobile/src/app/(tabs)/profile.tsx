@@ -24,6 +24,7 @@ import { DEMO } from '../../lib/demo/flag';
 import { SPORT_LABEL, useSport } from '../../lib/sport';
 import { SportSwitch } from '../../components/SportSwitch';
 import { BikeIcon, FootIcon } from '../../components/Icons';
+import { InstallCard } from '../../components/InstallCard';
 import { confirm, notify } from '../../lib/dialog';
 import { copyInvite, inviteUrl, shareInvite } from '../../lib/invite';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
@@ -352,6 +353,8 @@ export default function ProfileScreen() {
           />
           <Button label="Send" onPress={submitFeedback} busy={fbBusy} style={{ height: 46 }} />
         </View>
+
+        <InstallCard />
 
         {DEMO ? (
           <Muted style={{ fontSize: 12, color: C.textSoft }}>

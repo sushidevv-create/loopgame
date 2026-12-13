@@ -1,6 +1,6 @@
 // Demo mode: the whole game runs on the phone, with no sign-in and no server.
 // Turned on with EXPO_PUBLIC_DEMO=1 at build time. Turn it OFF before real riders join:
-// in demo mode the "Demo loop" button can capture ground without riding.
+// in demo mode a pretend ride (/ride?sim=1, used by the browser tests) can capture ground without riding.
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 
 /** The player's id in demo mode. */

@@ -34,6 +34,44 @@ def shot(page, name, settle=1.5):
         print("shot skipped (slow renderer):", name, str(e)[:80])
 
 
+def start_sim(page, sport):
+    """The pretend ride has no button; demo builds accept it by address (tests only)."""
+    page.goto(f"{BASE}/ride?sport={sport}&sim=1&lat={CENTER['latitude']}&lng={CENTER['longitude']}")
+
+
+IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+
+
+def check_install(browser):
+    """Add to Home Screen: manifest is served, and an iPhone gets the 2-step tip (which can be hidden)."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True,
+                              user_agent=IPHONE_UA, geolocation=CENTER, permissions=["geolocation"])
+    ctx.route("https://tiles.openfreemap.org/**", lambda r: r.fulfill(status=200, headers={"Content-Type": "application/json"}, body=json.dumps(STYLE)))
+    ctx.add_init_script("localStorage.setItem('loop.locationOk','1'); localStorage.setItem('loop.firstCaptureDone','1');")
+    page = ctx.new_page()
+    page.on("dialog", lambda d: d.accept())
+    manifest = page.request.get(BASE + "/manifest.json").json()
+    print("manifest:", manifest["short_name"], manifest["display"], len(manifest["icons"]), "icons")
+    page.goto(BASE + "/")
+    page.get_by_text("Continue").first.wait_for(timeout=30000)
+    print("manifest linked:", page.locator('link[rel="manifest"]').count() == 1,
+          "| apple icon:", page.locator('link[rel="apple-touch-icon"]').count() == 1)
+    page.get_by_role("textbox").first.fill("ios_rider")
+    page.get_by_text("Continue").click()
+    for _ in range(4):
+        page.get_by_text("Next").first.click()
+    page.get_by_role("button", name="Allow location").click()
+    page.get_by_text("Add LOOP to your home screen").wait_for(timeout=30000)
+    print("iPhone tip shown:", page.get_by_text("Add to Home Screen", exact=True).count() >= 1)
+    shot(page, "demo-11-install-tip-iphone", settle=2)
+    page.get_by_role("button", name="Hide this tip").click()
+    time.sleep(1)
+    print("tip hidden on map:", page.get_by_text("Add LOOP to your home screen").count() == 0
+          or not page.get_by_text("Add LOOP to your home screen").first.is_visible())
+    ctx.close()
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, headless=True,
@@ -67,12 +105,12 @@ def main():
         page.get_by_role("button", name="Allow location").click()
 
         # 2. Map with computer rivals.
-        page.get_by_role("button", name="Demo loop").wait_for(timeout=30000)
+        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
         time.sleep(14)  # rivals seed + software-rendered map
         shot(page, "demo-2-map", settle=1)
 
         # 3. Demo loop until the first capture.
-        page.get_by_role("button", name="Demo loop").click()
+        start_sim(page, "bike")
         page.get_by_text("Demo loop · Bike").wait_for(timeout=20000)
         try:
             page.get_by_text("Your first territory").wait_for(timeout=120000)
@@ -87,7 +125,7 @@ def main():
         hexes = page.get_by_text(re.compile(r"\+\d+ hexes")).first.inner_text()
         print("ride so far:", hexes)
         page.get_by_role("button", name="Finish ride").click()
-        page.get_by_role("button", name="Demo loop").wait_for(timeout=20000)
+        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
         time.sleep(8)
         shot(page, "demo-5-map-after", settle=1)
 
@@ -95,12 +133,12 @@ def main():
         page.locator("[role=tab][aria-label=\"On foot map\"]:visible").first.click()
         time.sleep(6)
         shot(page, "demo-5b-foot-map", settle=1)
-        page.get_by_role("button", name="Demo loop").click()
+        start_sim(page, "foot")
         page.get_by_text("Demo loop · On foot").wait_for(timeout=20000)
         page.get_by_text(re.compile(r"Loop closed")).first.wait_for(timeout=150000)
         shot(page, "demo-5c-foot-loop", settle=0.5)
         page.get_by_role("button", name="Finish").click()
-        page.get_by_role("button", name="Demo loop").wait_for(timeout=20000)
+        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
         time.sleep(4)
         foot_card = page.get_by_text(re.compile(r"Today · On foot")).first.inner_text()
         print("foot card:", foot_card)
@@ -129,9 +167,12 @@ def main():
 
         # 6. Reload: progress is kept.
         page.goto(BASE + "/")
-        page.get_by_role("button", name="Demo loop").wait_for(timeout=30000)
+        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
         time.sleep(6)
         shot(page, "demo-10-after-reload")
+        print("demo loop button gone:", page.get_by_text("Demo loop").count() == 0, "| for real gone:", page.get_by_text("For real").count() == 0)
+
+        check_install(browser)
         browser.close()
 
     print("\nCalls outside the site:", outside or "none")
