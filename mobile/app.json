@@ -6,8 +6,8 @@
     "scheme": "loop",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0E1116",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#EEF1EA",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.loop.rides"
@@ -15,7 +15,7 @@
     "android": {
       "package": "app.loop.rides",
       "adaptiveIcon": {
-        "backgroundColor": "#0E1116",
+        "backgroundColor": "#EEF1EA",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,8 +28,8 @@
       "bundler": "metro",
       "name": "LOOP",
       "shortName": "LOOP",
-      "themeColor": "#0E1116",
-      "backgroundColor": "#0E1116",
+      "themeColor": "#EEF1EA",
+      "backgroundColor": "#EEF1EA",
       "description": "Ride loops. Capture the map."
     },
     "plugins": [
