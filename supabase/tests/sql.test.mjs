@@ -7,7 +7,8 @@ import { PGlite } from "@electric-sql/pglite";
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
 
-async function setup() {
+// exposeAll: mimic projects created with "expose new tables automatically" switched on.
+async function setup({ exposeAll = false } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -21,8 +22,20 @@ async function setup() {
     revoke all on schema public from public;
     alter default privileges in schema public revoke execute on functions from public;
   `);
-  const sql = fs.readFileSync(new URL("../migrations/20261212000000_init.sql", import.meta.url), "utf8").replace("create extension if not exists pg_cron;", "");
-  await db.exec(sql);
+  if (exposeAll) {
+    await db.exec(`
+      grant usage on schema public to anon, authenticated;
+      alter default privileges in schema public grant all on tables to anon, authenticated;
+      alter default privileges in schema public grant all on sequences to anon, authenticated;
+      alter default privileges in schema public grant execute on functions to anon, authenticated;
+    `);
+  }
+  // Run every migration in order, as on a fresh project.
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
+    const sql = fs.readFileSync(new URL(f, dir), "utf8").replace("create extension if not exists pg_cron;", "");
+    await db.exec(sql);
+  }
   await db.exec(`insert into auth.users values ('${A}'), ('${B}');`);
   return db;
 }
@@ -82,6 +95,18 @@ test("anonymous visitors only get the invite preview", async () => {
   await denied(as(db, "anon", "", "select * from create_club('x club')"));
   const club = (await as(db, "authenticated", A, "select * from create_club('Open Club')"))[0];
   assert.equal((await as(db, "anon", "", `select * from club_preview('${club.code}')`))[0].name, "Open Club");
+});
+
+test("projects that expose new tables automatically are locked down too", async () => {
+  const db = await setup({ exposeAll: true });
+  for (const t of ["ride_points", "feedback", "clubs", "club_members"]) await denied(as(db, "authenticated", A, `select * from ${t}`));
+  await denied(as(db, "anon", "", "select * from profiles"));
+  await denied(as(db, "anon", "", "select * from ride_points"));
+  await denied(as(db, "authenticated", A, `delete from hex_ownership`));
+  await denied(as(db, "authenticated", A, `update profiles set created_at=now() where id='${A}'`));
+  assert.equal((await as(db, "authenticated", A, "select * from get_hexes(0,0,1,1)")).length, 0);
+  await db.exec("create table public.later_table (x int)");
+  await denied(as(db, "anon", "", "select * from later_table"));
 });
 
 test("the server role can write rides, points and feedback", async () => {
