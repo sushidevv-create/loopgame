@@ -7,8 +7,9 @@ map, leaderboards, season points and club boards. Ride through or loop around a 
 ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
 season. Clubs get an invite link and their own leaderboard. Points only — no money.
 
-Runs in the phone's browser (no app store). Rides are recorded live with the phone's GPS, or
-imported from Strava / Garmin Connect files (.gpx, .tcx, .fit, Garmin .zip).
+Runs in the phone's browser (no app store). Rides are recorded live with the phone's GPS.
+File import (Strava / Garmin .gpx, .tcx, .fit, .zip) still works on the server but its button is hidden
+for now; Strava Connect is planned instead (see ROADMAP.md).
 
 ```
 mobile/                 Expo app (React Native + web). Deployed to Vercel as the website.
@@ -23,7 +24,7 @@ LOOP_LOG.md, ROADMAP.md, LOOP_PLAYBOOK.md   Working files of the scheduled build
 ## Demo mode (no sign-in, no server)
 
 Set `EXPO_PUBLIC_DEMO=1` when building and the whole game runs on the phone: no sign-in, computer
-rivals that ride loops near you (and steal your ground), local leaderboards, clubs and file import.
+rivals that ride loops near you (and steal your ground), local leaderboards and clubs.
 The browser test drives a pretend ride at 8× speed through `/ride?sim=1` (demo builds only; there is no button). It uses the same capture engine as the
 server (`supabase/functions/_shared/capture.ts`). Progress is saved in that browser only.
 
@@ -111,7 +112,6 @@ cd ../supabase/tests && npm install && npm test    # engine, file formats, datab
 
 - Browser recording works only with the page open and the screen on. If the browser refuses to keep the
   screen awake, the ride screen says so; riders can set Auto-Lock to Never.
-- Imported files are easy to fake — fine for points, not for prizes.
 - One global round in UTC.
-- Automatic Strava / Garmin sync needs their developer approval (Strava: over 10 athletes needs review and
-  limits showing one rider's data to others; Garmin: business application). Manual file import works today.
+- No Strava / Garmin import in the app for now (button hidden). Strava Connect is planned: check Strava's
+  current API terms and athlete limits before building it.

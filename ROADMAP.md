@@ -6,8 +6,16 @@ go through a `needs-review` PR.
 
 ## Launch watch (first week)
 - [ ] **(owner)** The live site runs in demo mode (`EXPO_PUBLIC_DEMO=1` in Vercel). Before real riders join: set up email sign-in, remove that variable, redeploy. Never add features that only make sense in demo mode without keeping the real mode working.
-- [ ] Watch rider-feedback issues and fix anything that blocks signing in, recording or importing.
+- [ ] Watch rider-feedback issues and fix anything that blocks signing in or recording.
 - [ ] Add a visible app version in Profile so feedback can be matched to a release.
+
+## Strava Connect (planned, owner decides when)
+File import is hidden for now (the server code stays; restoring the button is one commit). Plan:
+- [ ] **(owner)** Read Strava's current API agreement and brand rules; create a Strava API app (name, icon, callback domain); note the athlete limit and what review is needed to go past it.
+- [ ] **(review)** "Connect Strava" in Profile: OAuth sign-in to Strava, store the rider's refresh token server-side only (never readable by clients), "Disconnect" removes it.
+- [ ] **(review)** Webhook: Strava tells the `ride` function about new activities; it fetches the GPS stream and runs the same capture engine (path + loop bonus), today's round only, each activity once.
+- [ ] **(review)** Privacy page + onboarding copy: what LOOP reads from Strava (GPS track, sport, time) and keeps.
+- [ ] Test with a fake Strava server in `supabase/tests`; neutral Amsterdam coordinates only.
 
 ## Security & anti-cheat
 - [ ] **(review)** Cap unpacked size of imported .zip/.gz files (bomb protection) and neutralise @mentions in feedback issues — PR #1, waiting for the owner.

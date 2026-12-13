@@ -1,24 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../../components/GameMap';
-import { BikeIcon, ClockIcon, FootIcon, LocateIcon, UploadIcon } from '../../components/Icons';
+import { BikeIcon, ClockIcon, FootIcon, LocateIcon } from '../../components/Icons';
 import { SportSwitch } from '../../components/SportSwitch';
 import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
-import { describeEvent, getMyToday, getTodayLeaderboard, importRide, type LeaderRow, type MyToday } from '../../lib/api';
+import { getMyToday, getTodayLeaderboard, type LeaderRow, type MyToday } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
-import { SPORT_LABEL, SPORT_VERB, useSport } from '../../lib/sport';
+import { SPORT_VERB, useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
 import { FIRST_CAPTURE_KEY, INSTALL_HIDDEN_KEY, LOCATION_OK_KEY } from '../../lib/flags';
 import { InstallCard } from '../../components/InstallCard';
-import { readPickedBase64, readPickedText } from '../../lib/files';
-import { km } from '../../lib/geo';
 import { currentPosition, permissionState, requestPermission } from '../../lib/location';
 import { C, F, GAME } from '../../lib/theme';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
@@ -26,14 +23,13 @@ import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/type
 
 export default function MapScreen() {
   const me = useUserId();
-  const { sport, setSport } = useSport();
+  const { sport } = useSport();
   const map = useRef<GameMapHandle>(null);
   const [region, setRegion] = useState<MapRegion | null>(null);
   const [here, setHere] = useState<LatLng | null>(null);
   const [location, setLocation] = useState<'unknown' | 'ok' | 'ask' | 'blocked'>('unknown');
   const [mine, setMine] = useState<MyToday | null>(null);
   const [rivals, setRivals] = useState<LeaderRow[]>([]);
-  const [importing, setImporting] = useState(false);
   const [firstGoal, setFirstGoal] = useState(false);
   const [showInstall, setShowInstall] = useState(false);
   const countdown = useRoundCountdown();
@@ -103,41 +99,7 @@ export default function MapScreen() {
     }, [loadStanding, refresh]),
   );
 
-  async function pickAndImport() {
-    const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
-    if (picked.canceled || !picked.assets?.[0]) return;
-    const asset = picked.assets[0];
-    const name = asset.name ?? 'ride';
-    if (!/\.(gpx|tcx|fit|zip|gz)$/i.test(name)) {
-      notify('Ride files only', IMPORT_HELP);
-      return;
-    }
-    if ((asset.size ?? 0) > 9_000_000) {
-      notify('File too large', 'Ride files up to 9 MB can be imported.');
-      return;
-    }
-    setImporting(true);
-    try {
-      const text = /\.(gpx|tcx)$/i.test(name);
-      const res = await importRide(text ? { name, text: await readPickedText(asset) } : { name, base64: await readPickedBase64(asset) }, sport);
-      // The file says what it was (ride, run, walk); show the map it went to.
-      if (res.sport !== sport) setSport(res.sport);
-      const lines = res.events.map((e) => {
-        const d = describeEvent(e);
-        return `${d.title} — ${d.detail}`;
-      });
-      notify(
-        res.hexesCaptured ? `+${res.hexesCaptured} hexes` : 'Ride imported',
-        [`${SPORT_LABEL[res.sport]} map: ${km(res.distanceM)} km, ${res.loopsClosed} loop${res.loopsClosed === 1 ? '' : 's'} closed`, ...lines].join('\n'),
-      );
-      refresh();
-      loadStanding();
-    } catch (e) {
-      notify('Couldn’t import', e instanceof Error ? e.message : String(e));
-    } finally {
-      setImporting(false);
-    }
-  }
+
 
   const sportIcon = sport === 'bike' ? <BikeIcon color={C.accentInk} /> : <FootIcon color={C.accentInk} />;
 
@@ -238,28 +200,10 @@ export default function MapScreen() {
         </View>
         {showInstall && !firstGoal ? <InstallCard onDismiss={hideInstall} /> : null}
         <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
-        <Button
-          label={importing ? 'Importing…' : 'Import from Strava / Garmin'}
-          variant="secondary"
-          icon={<UploadIcon color={C.text} />}
-          onPress={pickAndImport}
-          busy={importing}
-          style={{ height: 48, backgroundColor: C.overlay }}
-        />
-        <Pressable accessibilityRole="button" onPress={() => notify('Import a ride', IMPORT_HELP)} style={st.help}>
-          <Muted style={{ fontSize: 12, color: C.textSoft, textDecorationLine: 'underline' }}>How do I export from Strava or Garmin?</Muted>
-        </Pressable>
       </View>
     </View>
   );
 }
-
-const IMPORT_HELP =
-  (DEMO ? 'Demo: rides from any day count, as if you rode them just now.\n\n' : 'Import today’s ride as a file:\n\n') +
-  '• Strava (website): open the ride → ⋯ → Export GPX (or Export Original)\n' +
-  '• Garmin Connect: open the ride → ⚙ → Export to GPX, Export to TCX or Export Original (.zip)\n\n' +
-  'Supported: .gpx, .tcx, .fit, .zip, .gz.' +
-  (DEMO ? '' : ' Only today’s rides (UTC) count.');
 
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
@@ -277,7 +221,6 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  help: { alignSelf: 'center', minHeight: 32, justifyContent: 'center', paddingHorizontal: 8 },
   goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
   demoTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.accent },
   demoTagText: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, color: C.accentInk },
