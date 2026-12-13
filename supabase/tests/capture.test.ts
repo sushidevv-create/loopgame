@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellToLatLng, getResolution, latLngToCell } from "h3-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, H3_RES, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, H3_RES, pathTakes, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
 import { parseGpx, parseTcx, readTrack, readTrackWithSport, sportFromLabel, thin } from "../functions/_shared/tracks.ts";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { gzipSync, zipSync } from "fflate";
@@ -245,4 +245,68 @@ test("on foot: the smallest allowed walking loop still takes a handful of hexago
   assert.equal(loops[0]?.status, "captured");
   const n = cellsForLoop(loops[0].ring, "foot").length;
   assert.ok(n >= 6, `cells ${n}`);
+});
+
+// ---- path capture -------------------------------------------------------
+
+test("path: a straight 2 km ride takes the hexagons it passes through, with no loop", () => {
+  const a = analyzeTrail(ride([[0, 0], [2000, 0]]));
+  assert.equal(a.loops.length, 0);
+  const cells = cellsForPath(a.steps);
+  // ~130 m hexagons along a 2 km line: roughly 15–35 cells.
+  assert.ok(cells.size >= 12 && cells.size <= 40, `cells ${cells.size}`);
+  const mid = at(1000, 0);
+  assert.ok(cells.has(latLngToCell(mid.lat, mid.lng, 10)));
+});
+
+test("path: on foot the same walk takes more, smaller hexagons", () => {
+  const steps = analyzeTrail(ride([[0, 0], [1000, 0]], { speed: 1.5 }), "foot").steps;
+  const bike = cellsForPath(steps, "bike").size;
+  const foot = cellsForPath(steps, "foot").size;
+  assert.ok(foot > bike * 2, `bike ${bike}, foot ${foot}`);
+});
+
+test("path: a vehicle jump earns nothing between the two points", () => {
+  const leg1 = ride([[0, 0], [300, 0]]);
+  const last = leg1[leg1.length - 1];
+  const leg2 = ride([[5000, 0], [5300, 0]], { t0: last.t + 10_000 }); // 4.7 km in 10 s
+  const cells = cellsForPath(analyzeTrail([...leg1, ...leg2]).steps);
+  const between = at(2500, 0);
+  assert.ok(!cells.has(latLngToCell(between.lat, between.lng, 10)), "no hexes along the jump");
+  const end = at(5200, 0);
+  assert.ok(cells.has(latLngToCell(end.lat, end.lng, 10)), "riding after the jump still counts");
+});
+
+test("path: riding at car speed on the foot map earns nothing", () => {
+  const steps = analyzeTrail(ride([[0, 0], [2000, 0]], { speed: 12 }), "foot").steps;
+  assert.equal(cellsForPath(steps, "foot").size, 0);
+});
+
+test("path: re-checking an open trail only looks at new steps", () => {
+  const pts = ride([[0, 0], [2000, 0]]);
+  const a = analyzeTrail(pts);
+  const half = pts[Math.floor(pts.length / 2)].t;
+  const recent = cellsForPath(a.steps, "bike", half);
+  const all = cellsForPath(a.steps, "bike");
+  assert.ok(recent.size > 0 && recent.size < all.size, `recent ${recent.size}, all ${all.size}`);
+  const start = at(0, 0);
+  assert.ok(!recent.has(latLngToCell(start.lat, start.lng, 10)));
+});
+
+test("path: free hexes are taken; a rival's only if they took it before you passed", () => {
+  assert.equal(pathTakes(undefined, "me", 1000), true);
+  assert.equal(pathTakes({ owner: "me", at: 500 }, "me", 1000), false);
+  assert.equal(pathTakes({ owner: "rival", at: 500 }, "me", 1000), true); // you rode through after them: steal
+  assert.equal(pathTakes({ owner: "rival", at: 1500 }, "me", 1000), false); // they took it after your pass
+});
+
+test("path and loop: closing a loop still captures everything inside", () => {
+  const a = analyzeTrail(ride(square(600)));
+  assert.equal(a.loops[0].status, "captured");
+  const path = cellsForPath(a.steps);
+  const loop = new Set(cellsForLoop(a.loops[0].ring));
+  // The path is (about) the loop's edge; the loop adds the inside on top.
+  assert.ok(loop.size > path.size, `loop ${loop.size}, path ${path.size}`);
+  const centre = at(300, 300);
+  assert.ok(!path.has(latLngToCell(centre.lat, centre.lng, 10)) && loop.has(latLngToCell(centre.lat, centre.lng, 10)));
 });

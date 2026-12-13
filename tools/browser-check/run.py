@@ -255,7 +255,7 @@ def main():
             page.get_by_label("Rider name").fill("anna_rides")
             page.get_by_text("Orange", exact=False)  # noop
             page.get_by_text("Continue").click()
-            shot(page, "05-onb-capture", "own what")
+            shot(page, "05-onb-capture", "you pass is yours")
             page.get_by_text("Next").click()
             shot(page, "06-onb-steal", "Take ground")
             page.get_by_text("Next").click()
@@ -306,7 +306,7 @@ def main():
             ctx, page, name = new_page(browser, b, first_capture_done=False)
             name[0] = "newrider"
             page.goto(BASE + "/")
-            shot(page, "16-map-first-goal", "Close your first loop", settle=4)
+            shot(page, "16-map-first-goal", "Take your first hexagons", settle=4)
             ctx.close()
 
         if want("ride"):

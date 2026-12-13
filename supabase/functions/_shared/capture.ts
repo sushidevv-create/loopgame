@@ -1,10 +1,13 @@
 // LOOP capture engine — pure functions, no database access.
 // Runs inside the `ride` edge function (Deno) and in the Node tests.
 //
-// Model: a rider's "open trail" is every GPS point since their last closed loop.
-// When the trail comes back within CLOSE_DIST_M of an earlier point, after at
-// least MIN_LOOP_LEN_M of riding, the loop closes. Every hexagon inside the loop,
-// plus the hexagons along it, becomes the rider's. The trail then restarts there.
+// Model: two ways to capture.
+// 1. Path: every hexagon the rider's GPS line passes through (on believable steps:
+//    good accuracy, no speed spike or vehicle jump) becomes theirs as they go.
+// 2. Loop bonus: a rider's "open trail" is every GPS point since their last closed loop.
+//    When the trail comes back within CLOSE_DIST_M of an earlier point, after at
+//    least MIN_LOOP_LEN_M of riding, the loop closes. Every hexagon inside the loop,
+//    plus the hexagons along it, becomes the rider's. The trail then restarts there.
 
 import { cellToBoundary, cellToLatLng, latLngToCell, polygonToCells } from "h3-js";
 
@@ -64,7 +67,12 @@ export type Analysis = {
   openDistanceM: number;
   /** Times the trail was cut because of an impossible jump (vehicle, teleport). */
   breaks: number;
+  /** Every believable step of the trail, in order: the path whose hexagons the rider takes. */
+  steps: Step[];
 };
+
+/** One believable move between two accepted GPS points. */
+export type Step = { a: Pt; b: Pt };
 
 const R = 6371008.8; // mean Earth radius, metres
 const toRad = (d: number) => (d * Math.PI) / 180;
@@ -101,6 +109,7 @@ function makeLoop(ring: Pt[]): Loop {
 }
 
 type IPt = Pt & { i: number };
+const plain = ({ lat, lng, t, acc }: IPt): Pt => ({ lat, lng, t, acc });
 
 /**
  * Walks the open trail and finds every loop that closes in it.
@@ -116,6 +125,7 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
   });
 
   const loops: Loop[] = [];
+  const steps: Step[] = [];
   let run: IPt[] = [];
   let cum: number[] = [];
   let restartIndex = 0;
@@ -154,6 +164,7 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
 
     if (d < RULES.minStepM) continue; // standing still
 
+    steps.push({ a: plain(last), b: plain(p) });
     run.push(p);
     cum.push(cum[cum.length - 1] + d);
     const n = run.length - 1;
@@ -177,25 +188,50 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
     bankedDistanceM: banked,
     openDistanceM: cum.length ? cum[cum.length - 1] : 0,
     breaks,
+    steps,
   };
+}
+
+/** Calls `add` for every hexagon on the straight line from a to b. */
+function lineCells(a: { lat: number; lng: number }, b: { lat: number; lng: number }, sport: Sport, add: (cell: string) => void) {
+  const res = H3_RES[sport];
+  // Sample finer than a hexagon edge (~66 m at res 10, ~25 m at res 11) so no cell on the line is skipped.
+  const stepM = sport === "foot" ? 10 : 25;
+  const n = Math.max(1, Math.ceil(distM(a, b) / stepM));
+  for (let s = 0; s <= n; s++) {
+    const f = s / n;
+    add(latLngToCell(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f, res));
+  }
 }
 
 /** Hexagons a captured loop takes on one game's map: everything inside it, plus every hexagon on its path. */
 export function cellsForLoop(ring: Pt[], sport: Sport = "bike"): string[] {
-  const res = H3_RES[sport];
-  // Sample the path finer than a hexagon edge (~66 m at res 10, ~25 m at res 11) so no cell on it is skipped.
-  const stepM = sport === "foot" ? 10 : 25;
-  const cells = new Set<string>(polygonToCells([ring.map((p) => [p.lat, p.lng])], res));
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i];
-    const b = ring[(i + 1) % ring.length];
-    const steps = Math.max(1, Math.ceil(distM(a, b) / stepM));
-    for (let s = 0; s <= steps; s++) {
-      const f = s / steps;
-      cells.add(latLngToCell(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f, res));
-    }
-  }
+  const cells = new Set<string>(polygonToCells([ring.map((p) => [p.lat, p.lng])], H3_RES[sport]));
+  for (let i = 0; i < ring.length; i++) lineCells(ring[i], ring[(i + 1) % ring.length], sport, (c) => cells.add(c));
   return [...cells];
+}
+
+/**
+ * Hexagons a path passes through, each with the time the rider was last there (ms).
+ * Only steps ending after `sinceT` count, so re-analysing an open trail doesn't re-take old ground.
+ */
+export function cellsForPath(steps: Step[], sport: Sport = "bike", sinceT = -Infinity): Map<string, number> {
+  const cells = new Map<string, number>();
+  for (const { a, b } of steps) {
+    if (b.t <= sinceT) continue;
+    lineCells(a, b, sport, (c) => cells.set(c, Math.max(cells.get(c) ?? 0, b.t)));
+  }
+  return cells;
+}
+
+/**
+ * Whether a path pass at time `passT` takes a hexagon: free hexagons always, a rival's only if
+ * they captured it before you passed (so re-checking an old pass never undoes their later capture).
+ */
+export function pathTakes(prev: { owner: string; at: number } | undefined, me: string, passT: number): boolean {
+  if (!prev) return true;
+  if (prev.owner === me) return false;
+  return prev.at < passT;
 }
 
 /** Centre and outline of a hexagon, stored so the app can draw it without H3. */

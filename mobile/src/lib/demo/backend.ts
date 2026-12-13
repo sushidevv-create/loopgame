@@ -3,7 +3,7 @@
 // and steals follow exactly the same rules as the live game. Computer rivals ride loops
 // near you while the app is open. Everything is saved in this browser only.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Loop, Pt } from '../../../../supabase/functions/_shared/capture.ts';
+import type { Loop, Pt, Step } from '../../../../supabase/functions/_shared/capture.ts';
 import type {
   CaptureEvent,
   Club,
@@ -58,7 +58,8 @@ const RIVAL_TICK_MS = 20_000;
 /** Rivals stop growing past this, so the map stays playable. */
 const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 800 }; // foot cells are ~7× smaller
 
-type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][] };
+/** `at`: when the owner took it (ms), so a later re-check of an old path pass never steals it back. */
+type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][]; at?: number };
 type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
 type DemoClub = { id: string; name: string; code: string; createdBy: string | null; members: { id: string; role: 'owner' | 'member'; at: number }[] };
 type Rider = { id: string; username: string; color: string; sport?: Sport };
@@ -232,9 +233,43 @@ function take(s: State, sport: Sport, owner: string, ring: Pt[]) {
     gained++;
     if (prev) from.set(prev, (from.get(prev) ?? 0) + 1);
     const g = E.cellGeometry(c);
-    map[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary };
+    map[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary, at: Date.now() };
   }
   return { gained, from };
+}
+
+/** Path capture: hexagons on `steps` (ending after `sinceT`) that `owner` takes. Same rule as the server. */
+function takePath(s: State, sport: Sport, owner: string, steps: Step[], sinceT = -Infinity) {
+  const map = s.hexes[sport];
+  let gained = 0;
+  for (const [c, passT] of E.cellsForPath(steps, sport, sinceT)) {
+    if (!E.pathTakes(map[c] && { owner: map[c].owner, at: map[c].at ?? 0 }, owner, passT)) continue;
+    const g = E.cellGeometry(c);
+    map[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary, at: Math.min(passT, Date.now()) };
+    gained++;
+  }
+  return gained;
+}
+
+/** A rival's ride that doesn't close: a few straight legs from `c`, `lenM` long in total. */
+function pathFrom(c: { lat: number; lng: number }, lenM: number): Step[] {
+  const cos = Math.cos((c.lat * Math.PI) / 180);
+  const legs = 3;
+  let heading = Math.random() * Math.PI * 2;
+  let p: Pt = { lat: c.lat, lng: c.lng, t: Date.now() - 60_000 };
+  const steps: Step[] = [];
+  for (let k = 0; k < legs; k++) {
+    heading += rand(-0.9, 0.9);
+    const d = lenM / legs;
+    const q: Pt = {
+      lat: p.lat + (Math.sin(heading) * d) / M_PER_DEG,
+      lng: p.lng + (Math.cos(heading) * d) / (M_PER_DEG * cos),
+      t: p.t + 20_000,
+    };
+    steps.push({ a: p, b: q });
+    p = q;
+  }
+  return steps;
 }
 
 function holdings(s: State, sport: Sport) {
@@ -274,7 +309,9 @@ function rivalMove(s: State): boolean {
   const { r: [a, b], roam } = SCALE[sport];
   const mine = Object.values(s.hexes[sport]).filter((h) => h.owner === DEMO_ME);
   const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), a) : offset(s.anchor, roam);
-  take(s, sport, r.id, ringAround(centre, rand(a, b)));
+  // Rivals play both ways: about half their rides close a loop, the rest are paths.
+  if (Math.random() < 0.5) take(s, sport, r.id, ringAround(centre, rand(a, b)));
+  else takePath(s, sport, r.id, pathFrom(centre, rand(a, b) * 6));
   return true;
 }
 
@@ -532,6 +569,7 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
   if (!ride) throw new Error('Ride not found');
   if (ride.status !== 'active') throw new Error('This ride has already finished');
 
+  const prevT = ride.lastT;
   const mocked = points.some((p) => p.mocked);
   const fresh = points
     .filter((p) => !p.mocked && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.t > ride.lastT)
@@ -541,7 +579,8 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
   if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
 
   const analysis = E.analyzeTrail(ride.trail, ride.sport);
-  const { events, newHexes, captured } = applyLoops(s, ride.sport, analysis.loops);
+  const { events, newHexes: loopHexes, captured } = applyLoops(s, ride.sport, analysis.loops);
+  const newHexes = loopHexes + takePath(s, ride.sport, DEMO_ME, analysis.steps, prevT - 120_000);
   ride.banked += analysis.bankedDistanceM;
   ride.trail = ride.trail.slice(analysis.restartIndex);
   ride.distance_m = Math.round(ride.banked + analysis.openDistanceM);
@@ -590,7 +629,8 @@ export async function importRide(file: RideFile, chosen: Sport): Promise<ImportR
   if (setAnchor(s, { lat: points[0].lat, lng: points[0].lng })) changed();
 
   const analysis = E.analyzeTrail(points, sport);
-  const { events, newHexes, captured } = applyLoops(s, sport, analysis.loops);
+  const { events, newHexes: loopHexes, captured } = applyLoops(s, sport, analysis.loops);
+  const newHexes = loopHexes + takePath(s, sport, DEMO_ME, analysis.steps);
   const distance = Math.round(analysis.bankedDistanceM + analysis.openDistanceM);
   const ride: DemoRide = {
     id: rid(),

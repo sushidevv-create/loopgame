@@ -9,7 +9,7 @@
 // POST { action: "feedback", message, context }    → stores rider feedback, files a GitHub issue if configured
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, isSport, type Loop, type Pt, type Sport } from "../_shared/capture.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, isSport, pathTakes, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
 import { readTrackWithSport, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
 
 const CORS = {
@@ -128,6 +128,46 @@ async function applyLoops(db: Db, userId: string, sport: Sport, loops: Loop[]) {
   return { events, newHexes, captured };
 }
 
+/**
+ * Path capture: every hexagon on the rider's believable steps (ending after `sinceT`) becomes theirs.
+ * A rival's hexagon is taken only if they captured it before the rider passed, so re-checking an
+ * old pass never undoes a rival's later capture. Returns how many hexagons were new to the rider.
+ */
+async function applyPath(db: Db, userId: string, sport: Sport, steps: Step[], sinceT: number) {
+  const round = todayUtc();
+  const passes = cellsForPath(steps, sport, sinceT);
+  if (!passes.size) return 0;
+  const cells = [...passes.keys()];
+  const previous = new Map<string, { owner: string; at: number }>();
+  for (const part of chunks(cells, 200)) {
+    const { data, error } = await db
+      .from("hex_ownership")
+      .select("h3, owner, captured_at")
+      .eq("round_date", round)
+      .eq("sport", sport)
+      .in("h3", part);
+    if (error) throw error;
+    for (const row of data ?? []) previous.set(row.h3, { owner: row.owner, at: Date.parse(row.captured_at) });
+  }
+  const now = Date.now();
+  const rows = [];
+  for (const [c, passT] of passes) {
+    if (!pathTakes(previous.get(c), userId, passT)) continue;
+    const g = cellGeometry(c);
+    const at = new Date(Math.min(passT, now)).toISOString();
+    rows.push({ round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: at });
+  }
+  for (const part of chunks(rows, 500)) {
+    const { error } = await db.from("hex_ownership").upsert(part);
+    if (error) throw error;
+  }
+  return rows.length;
+}
+
+// Path steps are re-checked a little before the last upload, so steps decided late (after a possible
+// GPS spike at the end of the previous batch) still count.
+const PATH_RECHECK_MS = 120_000;
+
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
@@ -210,7 +250,9 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
 
   const trail = await loadOpenTrail(db, ride);
   const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })), ride.sport);
-  const { events, newHexes, captured } = await applyLoops(db, userId, ride.sport, analysis.loops);
+  const { events, newHexes: loopHexes, captured } = await applyLoops(db, userId, ride.sport, analysis.loops);
+  const pathHexes = await applyPath(db, userId, ride.sport, analysis.steps, (ride.last_point_t ?? 0) - PATH_RECHECK_MS);
+  const newHexes = loopHexes + pathHexes;
 
   const banked = ride.banked_distance_m + analysis.bankedDistanceM;
   const distance = banked + analysis.openDistanceM;
@@ -319,7 +361,8 @@ async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: 
   }
 
   const analysis = analyzeTrail(points, sport);
-  const { events, newHexes, captured } = await applyLoops(db, userId, sport, analysis.loops);
+  const { events, newHexes: loopHexes, captured } = await applyLoops(db, userId, sport, analysis.loops);
+  const newHexes = loopHexes + (await applyPath(db, userId, sport, analysis.steps, -Infinity));
   const distance = analysis.bankedDistanceM + analysis.openDistanceM;
   await db
     .from("rides")

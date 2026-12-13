@@ -434,11 +434,11 @@ export default function RideScreen() {
             </>
           ) : (
             <View style={{ gap: 4 }}>
-              <Display style={{ fontSize: 18 }}>{simulated ? 'Watch the demo loop' : sport === 'bike' ? 'Ride a loop' : 'Run or walk a loop'}</Display>
+              <Display style={{ fontSize: 18 }}>{simulated ? 'Watch the demo ride' : 'Your path is yours'}</Display>
               <Muted style={{ fontSize: 13, color: C.textSoft }}>
                 {simulated
-                  ? `A pretend ${sport === 'bike' ? 'ride' : 'run'} at 8× speed. When it comes back to where it started, everything inside turns your colour.`
-                  : `Come back to a point you’ve passed (after ${GAME.minLoopLenM} m+) to capture everything inside.`}
+                  ? `A pretend ${sport === 'bike' ? 'ride' : 'run'} at 8× speed. Its path turns your colour; when it comes back to where it started, everything inside does too.`
+                  : `Hexagons you pass through turn your colour. Come back to a point you’ve passed (after ${GAME.minLoopLenM} m+) to take everything inside too.`}
               </Muted>
             </View>
           )}

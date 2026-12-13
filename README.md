@@ -1,8 +1,9 @@
 # LOOP — territory game for cycling, running and walking
 
-Ride, run or walk a closed loop and every hexagon inside it becomes yours for the day.
+Every hexagon you ride, run or walk through becomes yours for the day, and closing a loop takes
+everything inside it too.
 **Bike** and **On foot** (running and walking) are two separate games in one app, each with its own
-map, leaderboards, season points and club boards. Loop around a rival's
+map, leaderboards, season points and club boards. Ride through or loop around a rival's
 ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
 season. Clubs get an invite link and their own leaderboard. Points only — no money.
 
@@ -88,7 +89,8 @@ to your start) and the inside fills with your colour.
 | Rule | Value | Code |
 |---|---|---|
 | Hexagon | Bike ~130 m across (H3 res 10); On foot ~50 m (res 11) | `RULES` in `supabase/functions/_shared/capture.ts` |
-| Close a loop | back within 35 m of an earlier point after ≥400 m | `closeDistM`, `minLoopLenM` |
+| Path | every hexagon on believable steps is yours; a rival's only if they took it before you passed | `cellsForPath()`, `pathTakes()` |
+| Close a loop (bonus) | back within 35 m of an earlier point after ≥400 m: everything inside is yours too | `closeDistM`, `minLoopLenM` |
 | Loop size | 0.01–3 km² | `minAreaKm2`, `maxAreaKm2` |
 | Two games | `bike` and `foot` never share territory or boards | `sport` column; `Sport` in `capture.ts` |
 | Anti-cheat | GPS worse than 30 m ignored; faster than 60 km/h (bike) or 20 km/h (foot) cuts the trail; mock GPS rejected (native) | `maxAccuracyM`, `MAX_SPEED_MPS` |

@@ -146,7 +146,7 @@ export default function MapScreen() {
       ? Platform.OS === 'web'
         ? 'Location is blocked for this site — allow it in your browser settings to ride.'
         : 'Location is off for LOOP — turn it on in Settings to ride.'
-      : `${sport === 'bike' ? 'Ride' : 'Run or walk'} a closed loop to capture everything inside it`;
+      : `Every hexagon you ${sport === 'bike' ? 'ride' : 'run or walk'} through is yours. Close a loop to take everything inside.`;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -218,9 +218,9 @@ export default function MapScreen() {
       <View style={st.bottom} pointerEvents="box-none">
         {firstGoal ? (
           <View style={st.goal}>
-            <Body style={{ fontFamily: F.display, fontSize: 18 }}>Close your first loop</Body>
+            <Body style={{ fontFamily: F.display, fontSize: 18 }}>Take your first hexagons</Body>
             <Muted style={{ color: '#C9D1B8', fontSize: 13 }}>
-              {sport === 'bike' ? 'Ride' : 'Run or walk'} at least {GAME.minLoopLenM} m and come back to where you started. Everything inside becomes yours.
+              Every hexagon you pass through turns your colour. Come back to where you started (after {GAME.minLoopLenM} m) and everything inside is yours too.
             </Muted>
           </View>
         ) : null}

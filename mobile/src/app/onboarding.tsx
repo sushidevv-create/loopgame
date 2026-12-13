@@ -124,7 +124,7 @@ export default function Onboarding() {
         ) : null}
 
         {step === 'capture' ? (
-          <Section title="Make a loop, own what’s inside" text={`Come back to a point you’ve already passed (after at least ${GAME.minLoopLenM} m) and every hexagon inside your loop turns your colour.`}>
+          <Section title="Every hexagon you pass is yours" text={`Your path turns hexagons your colour as you go. Come back to a point you’ve passed (after at least ${GAME.minLoopLenM} m) and everything inside your loop is yours too.`}>
             <View style={st.scene}>
               <HexScene variant="capture" width={300} />
             </View>
@@ -133,7 +133,7 @@ export default function Onboarding() {
         ) : null}
 
         {step === 'steal' ? (
-          <Section title="Take ground from rivals" text="Loop around someone else’s hexagons and they become yours. They can take them back the same way.">
+          <Section title="Take ground from rivals" text="Ride through or loop around someone else’s hexagons and they become yours. They can take them back the same way.">
             <View style={st.scene}>
               <HexScene variant="steal" width={300} />
             </View>
