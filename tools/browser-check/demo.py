@@ -12,7 +12,7 @@ import json, os, re, shutil, sys, time
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
-BASE = "http://localhost:8765"
+BASE = os.environ.get("BASE", "http://localhost:8765")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOTS = os.path.join(HERE, "shots")
 os.makedirs(SHOTS, exist_ok=True)
@@ -41,7 +41,7 @@ def main():
             u = urlparse(r.request.url)
             if u.netloc == "tiles.openfreemap.org":
                 return r.fulfill(status=200, headers={"Content-Type": "application/json"}, body=json.dumps(STYLE))
-            if u.netloc not in ("localhost:8765",) and not u.netloc.startswith("fonts."):
+            if u.netloc not in (urlparse(BASE).netloc,) and not u.netloc.startswith("fonts."):
                 outside.append(r.request.url)
             return r.continue_()
         ctx.route("**/*", route)

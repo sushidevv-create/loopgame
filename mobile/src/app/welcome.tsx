@@ -1,15 +1,36 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
 import { Body, Button, Display, Muted } from '../components/ui';
 import { clubPreview } from '../lib/api';
+import { signInWithGoogle, takeSignInError } from '../lib/auth';
+import { notify } from '../lib/dialog';
 import { getPendingInvite } from '../lib/invite';
-import { C } from '../lib/theme';
+import { C, F } from '../lib/theme';
+
+/** Google sign-in works on the website; the phone apps use email until they get their own Google setup. */
+const GOOGLE = Platform.OS === 'web';
 
 export default function Welcome() {
   const [invite, setInvite] = useState<{ name: string; members: number } | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  useEffect(() => {
+    const err = takeSignInError();
+    if (err) notify('Couldn’t sign in with Google', err);
+  }, []);
+
+  async function google() {
+    setGoogleBusy(true);
+    try {
+      await signInWithGoogle(); // leaves the page on success
+    } catch (e) {
+      setGoogleBusy(false);
+      notify('Couldn’t open Google sign-in', e instanceof Error ? e.message : String(e));
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -49,7 +70,16 @@ export default function Welcome() {
         ) : null}
 
         <View style={{ gap: 10 }}>
-          <Button label={invite ? `Join ${invite.name}` : 'Get started'} onPress={() => router.push('/login')} />
+          {GOOGLE ? (
+            <>
+              <Button label={invite ? `Join ${invite.name} with Google` : 'Continue with Google'} onPress={google} busy={googleBusy} />
+              <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
+                <Text style={st.altText}>Use email instead</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Button label={invite ? `Join ${invite.name}` : 'Get started'} onPress={() => router.push('/login')} />
+          )}
           <Muted style={{ textAlign: 'center' }}>Free · works in your phone’s browser · no app to install</Muted>
         </View>
       </ScrollView>
@@ -60,6 +90,8 @@ export default function Welcome() {
 const st = StyleSheet.create({
   wrap: { flexGrow: 1, padding: 24, paddingTop: 40, gap: 28, justifyContent: 'space-between', maxWidth: 520, width: '100%', alignSelf: 'center' },
   scene: { alignItems: 'center', paddingVertical: 8 },
+  alt: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  altText: { color: C.textSoft, fontFamily: F.bodyMedium, fontSize: 15, textDecorationLine: 'underline' },
   invite: {
     padding: 16,
     borderRadius: 16,

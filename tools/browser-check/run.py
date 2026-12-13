@@ -10,7 +10,7 @@ Usage (from the repo root):
 Screenshots go to tools/browser-check/shots/. Console errors are printed at the end
 (WebSocket errors are expected: the fake backend has no realtime).
 """
-import base64, json, time, os, sys, shutil
+import base64, json, re, time, os, sys, shutil
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -179,7 +179,7 @@ def new_page(browser, backend, signed_in=True, first_capture_done=True, location
             errors.append(f"[{name[0]}] console: {m.text[:300]}")
     page.on("console", on_console)
     page.on("pageerror", lambda e: errors.append(f"[{name[0]}] pageerror: {str(e)[:300]}"))
-    page.on("dialog", lambda d: (errors.append(f"[{name[0]}] dialog: {d.message[:200]}") if False else None, d.accept()))
+    page.on("dialog", lambda d: (print(f"  [{name[0]}] dialog: {d.message[:160]}"), d.accept()))
     return ctx, page, name
 
 
@@ -205,9 +205,32 @@ def main():
             ctx, page, name = new_page(browser, b, signed_in=False)
             name[0] = "welcome"
             page.goto(BASE + "/")
-            shot(page, "01-welcome", "Get started", settle=2.5)
-            page.get_by_text("Get started").click()
+            shot(page, "01-welcome", "Continue with Google", settle=2.5)
+            page.get_by_text("Use email instead").click()
             shot(page, "02-login", "Send code")
+            ctx.close()
+
+        if want("google"):
+            # Google sign-in: the button leaves for Supabase/Google; coming back with ?code= signs the rider in.
+            b = Backend(onboarded=False, my_hexes=0)
+            ctx, page, name = new_page(browser, b, signed_in=False)
+            name[0] = "google"
+            page.goto(BASE + "/")
+            page.get_by_role("button", name="Continue with Google").click()
+            page.wait_for_url(re.compile(r"/auth/v1/authorize\?provider=google"), timeout=15000)
+            print("  went to:", page.url.split("?")[0], "| redirect_to ok:", "redirect_to=http%3A%2F%2Flocalhost%3A8765%2F" in page.url)
+            page.goto(BASE + "/?code=test-code-123")
+            page.get_by_label("Rider name").wait_for(timeout=20000)
+            print("  code exchanged:", ("POST", "/auth/v1/token") in b.calls, "| url now:", page.url)
+            shot(page, "02b-google-signed-in", settle=1)
+            page.goto(BASE + "/?error=access_denied&error_description=The+user+cancelled")
+            ctx.close()
+            ctx, page, name = new_page(browser, Backend(), signed_in=False)
+            name[0] = "google-cancel"
+            page.goto(BASE + "/?error=access_denied&error_description=You+cancelled+sign-in")
+            page.get_by_text("Continue with Google").wait_for(timeout=20000)
+            time.sleep(1)
+            print("  cancel url cleaned:", page.url)
             ctx.close()
 
         if want("invite"):

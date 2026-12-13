@@ -114,3 +114,28 @@ export async function signOutOrReset() {
   await AsyncStorage.multiRemove([FIRST_CAPTURE_KEY]);
   if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.replace('/');
 }
+
+/** Sends the rider to Google to sign in; they come back to the site already signed in. Web only for now. */
+export async function signInWithGoogle() {
+  const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin + '/' : undefined;
+  const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+  if (error) throw new Error(error.message);
+}
+
+/** Read once at start-up, before the router moves away from the address Google sent the rider back to. */
+const returnedError = (() => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search + '&' + window.location.hash.replace(/^#/, ''));
+  const message = params.get('error_description') || params.get('error');
+  if (!message) return null;
+  window.history.replaceState(null, '', window.location.pathname);
+  return message.replace(/\+/g, ' ');
+})();
+let errorTaken = false;
+
+/** A sign-in that came back from Google with an error (e.g. the rider cancelled), shown once. */
+export function takeSignInError(): string | null {
+  if (errorTaken) return null;
+  errorTaken = true;
+  return returnedError;
+}
