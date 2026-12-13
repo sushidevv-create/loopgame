@@ -5,6 +5,7 @@ import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-g
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { C } from '../lib/theme';
 import type { LatLng, MapRegion } from '../lib/types';
+import type { PreviewHex } from '../lib/preview';
 import type { GameMapProps } from './GameMap.types';
 
 export type { GameMapHandle } from './GameMap.types';
@@ -37,6 +38,17 @@ function startTriangle(): ImageData {
   g.strokeStyle = C.accent;
   g.stroke();
   return g.getImageData(0, 0, size, size);
+}
+/** Preview/flash hexagons as GeoJSON polygons. */
+function hexCollection(cells: PreviewHex[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: cells.map((h) => {
+      const ring = h.boundary.map(([lat, lng]) => [lng, lat]);
+      if (ring.length) ring.push(ring[0]);
+      return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } };
+    }),
+  };
 }
 const VENDOR = '/vendor/maplibre';
 
@@ -89,6 +101,8 @@ export function GameMap({
   trail,
   closeLine,
   trailStart,
+  preview,
+  flash,
   bottomInset = 0,
 }: GameMapProps) {
   const box = useRef<HTMLDivElement | null>(null);
@@ -138,6 +152,8 @@ export function GameMap({
         const addLayers = () => {
           if (m.getSource('hexes')) return;
           m.addSource('hexes', { type: 'geojson', data: empty });
+          m.addSource('preview', { type: 'geojson', data: empty });
+          m.addSource('flash', { type: 'geojson', data: empty });
           m.addSource('trail', { type: 'geojson', data: empty });
           m.addSource('close', { type: 'geojson', data: empty });
           m.addSource('points', { type: 'geojson', data: empty });
@@ -154,6 +170,26 @@ export function GameMap({
             source: 'hexes',
             filter: ['==', ['get', 'mine'], true],
             paint: { 'line-color': ['get', 'color'], 'line-width': 1 },
+          });
+          // Live preview: what closing the loop now would capture.
+          m.addLayer({
+            id: 'preview-fill',
+            type: 'fill',
+            source: 'preview',
+            paint: { 'fill-color': C.accent, 'fill-opacity': 0.16 },
+          });
+          m.addLayer({
+            id: 'preview-edge',
+            type: 'line',
+            source: 'preview',
+            paint: { 'line-color': C.accent, 'line-opacity': 0.55, 'line-width': 1, 'line-dasharray': [2, 2] },
+          });
+          // The moment of capture: the new hexes flash solid, then settle into normal territory.
+          m.addLayer({
+            id: 'flash-fill',
+            type: 'fill',
+            source: 'flash',
+            paint: { 'fill-color': C.accent, 'fill-opacity': 0 },
           });
           m.addLayer({
             id: 'trail',
@@ -255,6 +291,32 @@ export function GameMap({
       }),
     });
   }, [ready, hexes, me]);
+
+  useEffect(() => {
+    const src = ready ? (map.current?.getSource('preview') as GeoJSONSource | undefined) : undefined;
+    src?.setData(hexCollection(preview ?? []));
+  }, [ready, preview]);
+
+  useEffect(() => {
+    const m = ready ? map.current : null;
+    const src = m?.getSource('flash') as GeoJSONSource | undefined;
+    if (!m || !src || !flash?.length) return;
+    src.setData(hexCollection(flash));
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const total = reduce ? 600 : 1400;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const f = Math.min(1, (now - t0) / total);
+      // Quick rise to solid, then fade out as the real territory shows underneath.
+      const o = reduce ? 0.6 * (1 - f) : f < 0.15 ? (f / 0.15) * 0.85 : 0.85 * (1 - (f - 0.15) / 0.85);
+      if (m.getLayer('flash-fill')) m.setPaintProperty('flash-fill', 'fill-opacity', o);
+      if (f < 1) raf = requestAnimationFrame(tick);
+      else src.setData({ type: 'FeatureCollection', features: [] });
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, flash]);
 
   useEffect(() => {
     const src = ready ? (map.current?.getSource('trail') as GeoJSONSource | undefined) : undefined;

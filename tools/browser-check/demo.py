@@ -112,6 +112,10 @@ def main():
         # 3. Demo loop until the first capture.
         start_sim(page, "bike")
         page.get_by_text("Demo loop, Bike").wait_for(timeout=20000)
+        # Live preview: before the loop closes, the screen counts what closing now would capture.
+        page.get_by_text(re.compile(r"\+\d+ if you close now")).wait_for(timeout=120000)
+        print("live preview:", page.get_by_text(re.compile(r"if you close now")).first.inner_text())
+        shot(page, "demo-2b-live-preview", settle=0)
         try:
             page.get_by_text("Your first territory").wait_for(timeout=120000)
         except Exception:

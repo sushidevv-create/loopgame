@@ -2,7 +2,7 @@
 // The browser version is GameMap.web.tsx (MapLibre + OpenFreeMap).
 import { useImperativeHandle, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
-import MapView, { Circle, Polyline } from 'react-native-maps';
+import MapView, { Circle, Polygon, Polyline } from 'react-native-maps';
 import { DARK_MAP_STYLE } from '../lib/mapStyle';
 import { C } from '../lib/theme';
 import type { GameMapProps } from './GameMap.types';
@@ -10,7 +10,8 @@ import { HexLayer } from './HexLayer';
 
 export type { GameMapHandle } from './GameMap.types';
 
-export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserPan, trail, closeLine, trailStart }: GameMapProps) {
+export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserPan, trail, closeLine, trailStart, preview, flash }: GameMapProps) {
+
   const map = useRef<MapView>(null);
 
   useImperativeHandle(ref, () => ({
@@ -39,6 +40,25 @@ export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserP
         <Polyline coordinates={trail} strokeColor={C.accent} strokeWidth={5} lineCap="round" lineJoin="round" />
       ) : null}
       {closeLine ? <Polyline coordinates={closeLine} strokeColor={C.accent} strokeWidth={2.5} lineDashPattern={[6, 6]} /> : null}
+      {/* Live preview: what closing the loop now would capture. */}
+      {(preview ?? []).map((h) => (
+        <Polygon
+          key={'p' + h.h3}
+          coordinates={h.boundary.map(([latitude, longitude]) => ({ latitude, longitude }))}
+          fillColor="rgba(198,244,50,0.16)"
+          strokeColor="rgba(198,244,50,0.55)"
+          strokeWidth={1}
+          lineDashPattern={[4, 4]}
+        />
+      ))}
+      {(flash ?? []).map((h) => (
+        <Polygon
+          key={'f' + h.h3}
+          coordinates={h.boundary.map(([latitude, longitude]) => ({ latitude, longitude }))}
+          fillColor="rgba(198,244,50,0.75)"
+          strokeColor="transparent"
+        />
+      ))}
       {/* The real 35 m closing zone around where the loop started. */}
       {trailStart ? <Circle center={trailStart} radius={35} fillColor="rgba(198,244,50,0.08)" strokeColor={C.accent} strokeWidth={2} /> : null}
     </MapView>

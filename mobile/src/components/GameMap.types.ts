@@ -1,5 +1,6 @@
 import type { Ref } from 'react';
 import type { Hex } from '../lib/api';
+import type { PreviewHex } from '../lib/preview';
 import type { LatLng, MapRegion } from '../lib/types';
 
 export type GameMapHandle = {
@@ -21,6 +22,10 @@ export type GameMapProps = {
   /** Dashed hint line from the rider back to where the current loop started. */
   closeLine?: [LatLng, LatLng] | null;
   trailStart?: LatLng | null;
+  /** Hexagons the open loop would capture if closed now (faint, dashed). */
+  preview?: PreviewHex[];
+  /** Hexagons just captured: flashed solid for a moment. Pass a new array each capture. */
+  flash?: PreviewHex[] | null;
   /** Space taken by controls at the bottom, so the map's credits stay visible. */
   bottomInset?: number;
 };

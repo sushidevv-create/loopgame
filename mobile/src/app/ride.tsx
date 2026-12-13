@@ -18,6 +18,7 @@ import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
 import { requestPermission, watchPosition, type Fix } from '../lib/location';
+import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
 import { C, F, GAME } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
 
@@ -81,6 +82,19 @@ export default function RideScreen() {
   }, [follow]);
 
   const { visible } = useHexes(region, sport);
+
+  // ---- live capture preview ---------------------------------------------
+  const [preview, setPreview] = useState<PreviewHex[]>([]);
+  const [flash, setFlash] = useState<PreviewHex[] | null>(null);
+  const previewRef = useRef<PreviewHex[]>([]);
+  const openRingRef = useRef<LatLng[] | null>(null);
+  const myCellsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+  useEffect(() => {
+    myCellsRef.current = new Set(visible.filter((h) => h.owner === me).map((h) => h.h3));
+  }, [visible, me]);
 
   const showToast = useCallback((t: Omit<ToastMsg, 'id'>) => {
     const id = Date.now();
@@ -180,6 +194,14 @@ export default function RideScreen() {
       for (const e of res.events) {
         const d = describeEvent(e);
         showToast({ ...d, kind: e.type === 'captured' ? 'good' : 'warn' });
+        if (e.type === 'captured' && e.hexes > 0) {
+          if (previewRef.current.length) {
+            setFlash(previewRef.current);
+            setTimeout(() => setFlash(null), 1600);
+          }
+          setPreview([]);
+          openRingRef.current = null;
+        }
         if (e.type === 'captured' && e.hexes > 0 && (await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) !== '1') {
           AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
           setCelebrate(e.hexes);
@@ -265,14 +287,55 @@ export default function RideScreen() {
         idx = i;
       }
     }
-    const area = ringAreaKm2(trail.slice(idx));
+    const ring = trail.slice(idx);
+    const area = ringAreaKm2(ring);
     return {
+      ring,
       toStart: Math.round(toStart),
       hexesInside: Math.round(area / GAME.hexAreaKm2[sport]),
       tooBig: area > GAME.maxAreaKm2,
       closeness: Math.max(0.03, Math.min(1, 1 - toStart / 1000)),
     };
   }, [trailStart, pos, openDistance, trail, sport]);
+
+  // Recompute the preview at most once a second, only while a loop could close.
+  const openRing = hint && !hint.tooBig ? hint.ring : null;
+  useEffect(() => {
+    openRingRef.current = openRing;
+  }, [openRing]);
+  const hasHint = !!hint;
+  useEffect(() => {
+    if (phase !== 'riding') return;
+    preloadPreview();
+    let last: LatLng | undefined;
+    let busy = false;
+    let alive = true;
+    const id = setInterval(async () => {
+      const ring = openRingRef.current;
+      if (!ring) {
+        if (previewRef.current.length) setPreview([]);
+        last = undefined;
+        return;
+      }
+      const end = ring[ring.length - 1];
+      if (busy || end === last) return;
+      busy = true;
+      last = end;
+      try {
+        const cells = await previewCells(ring, sport);
+        const mine = myCellsRef.current;
+        if (alive && openRingRef.current) setPreview(cells.filter((c) => !mine.has(c.h3)));
+      } catch {
+        // Preview is a nice-to-have: if the maths can't load, the ride carries on without it.
+      } finally {
+        busy = false;
+      }
+    }, 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [phase, sport, hasHint]);
 
   // ---- render ------------------------------------------------------------
   if (phase === 'error') {
@@ -298,6 +361,8 @@ export default function RideScreen() {
         trail={trail}
         closeLine={hint && pos && trailStart ? [pos, trailStart] : null}
         trailStart={openDistance > 0 ? trailStart : null}
+        preview={hint && !hint.tooBig ? preview : []}
+        flash={flash}
         bottomInset={230}
       />
 
@@ -360,7 +425,7 @@ export default function RideScreen() {
             <>
               <View style={st.row}>
                 <Display style={{ fontSize: 18 }}>{hint.tooBig ? 'Loop too big to capture' : 'Close your loop'}</Display>
-                <Muted style={{ fontSize: 13 }}>{hint.tooBig ? `max ${GAME.maxAreaKm2} km²` : `≈ ${hint.hexesInside} hexes inside`}</Muted>
+                <Muted style={{ fontSize: 13 }}>{hint.tooBig ? `max ${GAME.maxAreaKm2} km²` : preview.length ? `+${preview.length} if you close now` : `≈ ${hint.hexesInside} hexes inside`}</Muted>
               </View>
               <Muted style={{ fontSize: 13, color: C.textSoft }}>{hint.toStart} m back to where this loop started</Muted>
               <View style={st.track}>
