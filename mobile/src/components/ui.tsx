@@ -12,13 +12,13 @@ export const Display = ({ children, style, numberOfLines }: TP) => (
 );
 
 export const Body = ({ children, style, numberOfLines }: TP) => (
-  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.text, fontSize: 15, lineHeight: 21 }, style]}>
+  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.text, fontSize: 14 }, style]}>
     {children}
   </Text>
 );
 
 export const Muted = ({ children, style, numberOfLines }: TP) => (
-  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.muted, fontSize: 13, lineHeight: 18 }, style]}>
+  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.muted, fontSize: 12 }, style]}>
     {children}
   </Text>
 );
@@ -81,13 +81,13 @@ export function Button({
 export function Toast({ title, detail, kind = 'good' }: { title: string; detail?: string; kind?: 'good' | 'warn' }) {
   const good = kind === 'good';
   return (
-    <View style={[s.toast, !good && { backgroundColor: C.warnBg, borderColor: C.warnBorder }]}>
-      <View style={[s.toastIcon, !good && { backgroundColor: C.warn }]}>
+    <View style={[s.toast, !good && { backgroundColor: '#2A1A12', borderColor: '#6B3A1E' }]}>
+      <View style={[s.toastIcon, !good && { backgroundColor: '#FF8A4C' }]}>
         {good ? <CheckIcon color={C.accentInk} /> : <AlertIcon color={C.accentInk} />}
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.display, color: C.text, fontSize: 17 }}>{title}</Text>
-        {detail ? <Text style={{ fontFamily: F.body, color: C.textSoft, fontSize: 13 }}>{detail}</Text> : null}
+        <Text style={{ fontFamily: F.bodyBold, color: C.text, fontSize: 14 }}>{title}</Text>
+        {detail ? <Text style={{ fontFamily: F.body, color: '#C9D1B8', fontSize: 12 }}>{detail}</Text> : null}
       </View>
     </View>
   );
@@ -109,13 +109,13 @@ export const s = StyleSheet.create({
     backgroundColor: C.overlay,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
+    borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 16,
   },
   button: {
     height: 56,
-    borderRadius: 10,
+    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -123,23 +123,23 @@ export const s = StyleSheet.create({
     paddingHorizontal: 16,
   },
   buttonPrimary: { backgroundColor: C.accent },
-  buttonSecondary: { backgroundColor: C.panel, borderWidth: 1.5, borderColor: C.text },
-  buttonText: { fontFamily: F.display, fontSize: 19, letterSpacing: 0.2 },
+  buttonSecondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#3A414D' },
+  buttonText: { fontFamily: F.display, fontSize: 17 },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: C.toastBg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: C.toastBorder,
   },
   toastIcon: {
     width: 32,
     height: 32,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: C.accent,
     alignItems: 'center',
     justifyContent: 'center',

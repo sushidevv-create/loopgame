@@ -40,7 +40,7 @@ CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*",
         "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Expose-Headers": "*"}
 
 STYLE = {"version": 8, "name": "Dark test", "sources": {}, "layers": [
-    {"id": "bg", "type": "background", "paint": {"background-color": "#e9ede4"}}]}
+    {"id": "bg", "type": "background", "paint": {"background-color": "#12151b"}}]}
 
 errors = []
 
@@ -277,7 +277,7 @@ def main():
             page.goto(BASE + "/")
             shot(page, "11-map", "You hold", settle=5)
             page.get_by_text("Leaders").last.click()
-            shot(page, "12-leaderboard-club", "on the board", settle=2)
+            shot(page, "12-leaderboard-club", "Club ranking", settle=2)
             page.get_by_text("Season").click()
             shot(page, "13-leaderboard-season", "days in the top 10", settle=1.5)
             page.get_by_text("Profile").last.click()
@@ -317,7 +317,7 @@ def main():
             page.get_by_text("Start ride").wait_for(timeout=20000)
             time.sleep(2)
             page.get_by_text("Start ride").click()
-            page.get_by_text("Recording", exact=True).wait_for(timeout=20000)
+            page.get_by_text("Recording, Bike", exact=True).wait_for(timeout=20000)
             # ride a small loop: ~15 m steps every 1.2 s
             import math
             lat0, lng0 = CENTER["latitude"] - 0.0012, CENTER["longitude"] - 0.002

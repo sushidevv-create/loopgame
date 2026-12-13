@@ -19,7 +19,7 @@ os.makedirs(SHOTS, exist_ok=True)
 CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
 CENTER = {"latitude": 52.3676, "longitude": 4.9041}  # neutral test location
 STYLE = {"version": 8, "name": "Dark test", "sources": {}, "layers": [
-    {"id": "bg", "type": "background", "paint": {"background-color": "#e9ede4"}}]}
+    {"id": "bg", "type": "background", "paint": {"background-color": "#12151b"}}]}
 
 errors, outside = [], []
 
@@ -111,7 +111,7 @@ def main():
 
         # 3. Demo loop until the first capture.
         start_sim(page, "bike")
-        page.get_by_text("Demo loop", exact=True).wait_for(timeout=20000)
+        page.get_by_text("Demo loop, Bike").wait_for(timeout=20000)
         try:
             page.get_by_text("Your first territory").wait_for(timeout=120000)
         except Exception:
@@ -134,8 +134,7 @@ def main():
         time.sleep(6)
         shot(page, "demo-5b-foot-map", settle=1)
         start_sim(page, "foot")
-        page.get_by_text("Demo loop", exact=True).wait_for(timeout=20000)
-        assert page.get_by_label("On foot map").count() >= 1
+        page.get_by_text("Demo loop, On foot").wait_for(timeout=20000)
         page.get_by_text(re.compile(r"Loop closed")).first.wait_for(timeout=150000)
         shot(page, "demo-5c-foot-loop", settle=0.5)
         page.get_by_role("button", name="Finish").click()

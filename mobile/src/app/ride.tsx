@@ -5,7 +5,7 @@ import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../components/GameMap';
 import { HexScene } from '../components/HexScene';
-import { AlertIcon, BikeIcon, FootIcon, LocateIcon } from '../components/Icons';
+import { AlertIcon, LocateIcon } from '../components/Icons';
 import { Body, Button, Display, Muted, Toast } from '../components/ui';
 import { useHexes } from '../hooks/useHexes';
 import { useScreenAwake } from '../hooks/useScreenAwake';
@@ -278,7 +278,7 @@ export default function RideScreen() {
   if (phase === 'error') {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, padding: 24, justifyContent: 'center', gap: 16 }}>
-        <Display style={{ fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}>Can’t record the ride</Display>
+        <Display style={{ fontSize: 24 }}>Can’t record the ride</Display>
         <Body style={{ color: C.textSoft }}>{error}</Body>
         <Button label="Back to map" onPress={leaveRide} />
       </SafeAreaView>
@@ -307,16 +307,12 @@ export default function RideScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
               <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
               <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]}>
-                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? 'Demo loop' : 'Recording'}
+                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo loop, ${SPORT_LABEL[sport]}` : `Recording, ${SPORT_LABEL[sport]}`}
               </Text>
-              <View style={st.sportTag} accessibilityLabel={`${SPORT_LABEL[sport]} map`}>
-                {sport === 'bike' ? <BikeIcon size={14} color={C.textSoft} /> : <FootIcon size={14} color={C.textSoft} />}
-                <Text style={st.sportTagText}>{SPORT_LABEL[sport]}</Text>
-              </View>
-              {offline ? <Muted style={{ color: C.warn }}>Offline, will retry</Muted> : weakGps ? <Muted style={{ color: C.warn }}>Weak GPS</Muted> : null}
+              {offline ? <Muted style={{ color: '#FF8A4C' }}>· offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>· weak GPS</Muted> : null}
             </View>
             <Body style={{ fontSize: 13, color: C.textSoft }}>
-              <Text style={{ fontFamily: F.display, fontSize: 17, color: C.accent }}>+{hexes} hexes</Text>
+              {sport === 'bike' ? 'This ride' : 'So far'} <Text style={{ fontFamily: F.display, color: C.accent }}>+{hexes} hexes</Text>
             </Body>
           </View>
           <View style={st.statsGrid}>
@@ -328,7 +324,7 @@ export default function RideScreen() {
 
         {awake.ok === false ? (
           <View style={st.warn}>
-            <AlertIcon size={18} color={C.warn} />
+            <AlertIcon size={18} color="#FF8A4C" />
             <View style={{ flex: 1, gap: 6 }}>
               <Body style={{ fontSize: 13 }}>Your screen may turn off, which pauses recording.</Body>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -366,7 +362,7 @@ export default function RideScreen() {
                 <Display style={{ fontSize: 18 }}>{hint.tooBig ? 'Loop too big to capture' : 'Close your loop'}</Display>
                 <Muted style={{ fontSize: 13 }}>{hint.tooBig ? `max ${GAME.maxAreaKm2} km²` : `≈ ${hint.hexesInside} hexes inside`}</Muted>
               </View>
-              <Muted style={{ fontSize: 13, color: C.textSoft }}>{hint.toStart} m back to the start triangle</Muted>
+              <Muted style={{ fontSize: 13, color: C.textSoft }}>{hint.toStart} m back to where this loop started</Muted>
               <View style={st.track}>
                 <View style={[st.fill, { width: `${Math.round(hint.closeness * 100)}%` }]} />
               </View>
@@ -415,7 +411,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   return (
     <View style={{ flex: 1 }}>
       <Muted>{label}</Muted>
-      <Display style={{ fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}>
+      <Display style={{ fontSize: 24 }}>
         {value}
         {unit ? <Text style={{ fontSize: 13, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
       </Display>
@@ -426,15 +422,13 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  statsCard: { backgroundColor: C.overlay, borderColor: C.border, borderWidth: 1, borderRadius: 10, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
+  statsCard: { backgroundColor: C.overlay, borderColor: C.border, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
   statsGrid: { flexDirection: 'row', gap: 8 },
-  sportTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: C.border },
-  sportTagText: { fontFamily: F.bodySemi, fontSize: 12, color: C.textSoft },
   dot: { width: 8, height: 8, borderRadius: 4 },
   status: { fontFamily: F.bodySemi, fontSize: 13 },
-  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 10, backgroundColor: C.warnBg, borderWidth: 1, borderColor: C.warnBorder },
-  warnBtn: { backgroundColor: C.warn, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, minHeight: 44, justifyContent: 'center' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.panel, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderTopWidth: 1, borderColor: C.border },
+  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#2A1A12', borderWidth: 1, borderColor: '#6B3A1E' },
+  warnBtn: { backgroundColor: '#FF8A4C', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, minHeight: 36, justifyContent: 'center' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   sheetInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 34, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
   track: { height: 8, borderRadius: 999, backgroundColor: C.border, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: C.accent, borderRadius: 999 },
@@ -451,6 +445,6 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(31,42,55,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  celebrateCard: { width: '100%', maxWidth: 400, alignItems: 'center', gap: 12, padding: 20, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1.5, borderColor: C.toastBorder },
+  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(14,17,22,0.88)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  celebrateCard: { width: '100%', maxWidth: 400, alignItems: 'center', gap: 12, padding: 20, borderRadius: 24, backgroundColor: C.panel, borderWidth: 1, borderColor: C.toastBorder },
 });

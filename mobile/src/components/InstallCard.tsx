@@ -51,7 +51,7 @@ export function InstallCard({ onDismiss }: { onDismiss?: () => void }) {
 }
 
 const st = StyleSheet.create({
-  card: { padding: 14, borderRadius: 10, backgroundColor: C.overlay, borderWidth: 1, borderColor: C.border, gap: 8 },
+  card: { padding: 14, borderRadius: 16, backgroundColor: C.overlay, borderWidth: 1, borderColor: C.border, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   text: { fontSize: 13, color: C.textSoft },
   close: { width: 44, height: 44, marginVertical: -12, marginRight: -10, alignItems: 'center', justifyContent: 'center' },

@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Logo } from '../components/Logo';
-import { Body, Button, Muted } from '../components/ui';
+import { Body, Button, Display, Muted } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { C, F } from '../lib/theme';
 
@@ -38,7 +37,9 @@ export default function Login() {
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.wrap}>
         <View style={{ gap: 8 }}>
-          <Logo size={44} />
+          <Display style={{ fontSize: 44, letterSpacing: -1 }}>
+            LOOP<Text style={{ color: C.accent }}>.</Text>
+          </Display>
           <Body style={{ color: C.textSoft, fontSize: 16 }}>Ride, run or walk loops. Capture the map. Hold it till midnight.</Body>
           {router.canGoBack() ? (
             <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ paddingVertical: 8 }}>
@@ -94,7 +95,7 @@ const st = StyleSheet.create({
   wrap: { flex: 1, padding: 24, justifyContent: 'space-between', paddingVertical: 48, maxWidth: 520, width: '100%', alignSelf: 'center' },
   input: {
     height: 56,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.panel,

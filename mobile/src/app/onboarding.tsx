@@ -177,7 +177,7 @@ export default function Onboarding() {
             title="Allow location"
             text="LOOP uses your location to draw your trail and capture hexagons. Other riders see your territory, never your live position or your routes."
           >
-            {locationNote ? <Body style={{ color: C.warn }}>{locationNote}</Body> : null}
+            {locationNote ? <Body style={{ color: '#FF8A4C' }}>{locationNote}</Body> : null}
             {error ? <Body style={{ color: C.danger }}>{error}</Body> : null}
             <Button label="Allow location" onPress={() => finish(true)} busy={busy} />
             <Button label={locationNote ? 'Continue without location' : 'Not now'} variant="secondary" onPress={() => finish(false)} disabled={busy} />
@@ -215,7 +215,7 @@ const st = StyleSheet.create({
   dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: C.border },
   input: {
     height: 56,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.panel,
@@ -226,7 +226,7 @@ const st = StyleSheet.create({
   },
   swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
   swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
-  scene: { alignItems: 'center', paddingVertical: 8, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  card: { gap: 14, padding: 16, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  scene: { alignItems: 'center', paddingVertical: 8, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  card: { gap: 14, padding: 16, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
 });
 

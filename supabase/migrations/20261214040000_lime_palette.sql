@@ -1,5 +1,5 @@
--- New riders get a colour from the map-ink palette (readable on the light, paper-style map).
--- Matches PALETTE in mobile/src/lib/theme.ts. Existing riders keep their colour. Safe to run more than once.
+-- Back to the original bright palette for new riders (readable on the dark map), after a short-lived
+-- light redesign. Matches PALETTE in mobile/src/lib/theme.ts. Existing riders keep their colour. Safe to run more than once.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -7,7 +7,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  palette text[] := array['#2E8B3A', '#E2621B', '#2D6CDF', '#7B4FD6', '#0E9A8D', '#C4960A'];
+  palette text[] := array['#C6F432', '#FF8A4C', '#5AA9FF', '#A78BFA', '#F472B6', '#2DD4BF'];
 begin
   insert into public.profiles (id, username, color)
   values (
@@ -21,4 +21,4 @@ end;
 $$;
 
 -- The column default too (used only if a profile is ever created another way).
-alter table public.profiles alter column color set default '#2E8B3A';
+alter table public.profiles alter column color set default '#C6F432';

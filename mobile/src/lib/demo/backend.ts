@@ -23,11 +23,11 @@ import type {
 } from '../api.types';
 import { DEMO_ME, emitDemoChange } from './flag';
 
-const KEY = 'loop.demo.v4'; // v4: On foot map uses 50 m hexagons
+const KEY = 'loop.demo.v5'; // v5: back to the dark/lime colours; On foot uses 50 m hexagons
 const SPORTS: Sport[] = ['bike', 'foot'];
 const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
-// Same inks as the rider colour picker (lib/theme PALETTE), plus a brick red for the seventh rival.
-const PALETTE = ['#2E8B3A', '#E2621B', '#2D6CDF', '#7B4FD6', '#0E9A8D', '#C4960A', '#B23A2E'];
+// Rival colours: the rider palette without Lime, which is your default, plus yellow so seven rivals stay distinct.
+const PALETTE = ['#FF8A4C', '#5AA9FF', '#A78BFA', '#F472B6', '#2DD4BF', '#FACC15', '#FB7185'];
 const RIVALS: { id: string; username: string; sport: Sport }[] = [
   { id: 'rival-1', username: 'mila_rides', sport: 'bike' },
   { id: 'rival-2', username: 'kees.cycles', sport: 'bike' },
@@ -57,7 +57,7 @@ type Rider = { id: string; username: string; color: string; sport?: Sport };
 type PerSport<T> = Record<Sport, T>;
 
 type State = {
-  v: 3;
+  v: 2;
   me: Profile;
   rivals: Rider[];
   anchor: { lat: number; lng: number } | null;
@@ -83,8 +83,8 @@ function newCode() {
 }
 
 function fresh(): State {
-  const me: Profile = { id: DEMO_ME, username: 'rider_' + Math.random().toString(36).slice(2, 8), color: PALETTE[0], onboarded: false };
-  const rivals = RIVALS.map((r, i) => ({ ...r, color: PALETTE[(i + 1) % PALETTE.length] }));
+  const me: Profile = { id: DEMO_ME, username: 'rider_' + Math.random().toString(36).slice(2, 8), color: '#C6F432', onboarded: false };
+  const rivals = RIVALS.map((r, i) => ({ ...r, color: PALETTE[i % PALETTE.length] }));
   // A season so far: rivals' results on each earlier day this month.
   const history: PerSport<Record<string, Record<string, number>>> = { bike: {}, foot: {} };
   const start = new Date(monthStart() + 'T00:00:00Z');
@@ -97,7 +97,7 @@ function fresh(): State {
       history[sport][d.toISOString().slice(0, 10)] = day;
     }
   }
-  return { v: 3, me, rivals, anchor: null, round: today(), hexes: { bike: {}, foot: {} }, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
+  return { v: 2, me, rivals, anchor: null, round: today(), hexes: { bike: {}, foot: {} }, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ async function load(): Promise<State> {
       } catch {
         s = null;
       }
-      state = s?.v === 3 ? s : fresh();
+      state = s?.v === 2 ? s : fresh();
       rollDay(state);
       catchUp(state);
       save();

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
-import { Logo } from '../components/Logo';
 import { Body, Button, Display, Muted } from '../components/ui';
 import { clubPreview } from '../lib/api';
 import { signInWithGoogle, takeSignInError } from '../lib/auth';
@@ -47,7 +46,9 @@ export default function Welcome() {
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={st.wrap}>
         <View style={{ gap: 8 }}>
-          <Logo size={52} />
+          <Display style={{ fontSize: 44, letterSpacing: -1 }}>
+            LOOP<Text style={{ color: C.accent }}>.</Text>
+          </Display>
           <Body style={{ color: C.textSoft, fontSize: 17, lineHeight: 24 }}>
             Ride, run or walk a loop and everything inside it becomes yours. Hold the most ground by midnight to win
             the day.
@@ -60,9 +61,9 @@ export default function Welcome() {
 
         {invite ? (
           <View style={st.invite}>
-            <Muted style={{ color: C.textSoft }}>You’re invited to join</Muted>
+            <Muted style={{ color: '#C9D1B8' }}>You’re invited to join</Muted>
             <Display style={{ fontSize: 22 }}>{invite.name}</Display>
-            <Muted style={{ color: C.textSoft }}>
+            <Muted style={{ color: '#C9D1B8' }}>
               {invite.members} rider{invite.members === 1 ? '' : 's'} on its leaderboard
             </Muted>
           </View>
@@ -93,7 +94,7 @@ const st = StyleSheet.create({
   altText: { color: C.textSoft, fontFamily: F.bodyMedium, fontSize: 15, textDecorationLine: 'underline' },
   invite: {
     padding: 16,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: C.toastBg,
     borderWidth: 1,
     borderColor: C.toastBorder,
