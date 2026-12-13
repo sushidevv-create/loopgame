@@ -1,0 +1,194 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cellToLatLng, latLngToCell } from "h3-js";
+import { analyzeTrail, cellGeometry, cellsForLoop, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
+import { parseGpx, parseTcx, readTrack, thin } from "../functions/_shared/tracks.ts";
+import { Encoder, Profile } from "@garmin/fitsdk";
+import { gzipSync, zipSync } from "fflate";
+import { at, rect, ride, square } from "./simulate.ts";
+
+const captured = (pts: Pt[]) => analyzeTrail(pts).loops.filter((l) => l.status === "captured");
+
+test("a 600 m square loop is captured, with a sensible number of hexagons", () => {
+  const a = analyzeTrail(ride(square(600)));
+  assert.equal(a.loops.length, 1);
+  assert.equal(a.loops[0].status, "captured");
+  assert.ok(Math.abs(a.loops[0].areaKm2 - 0.36) < 0.03, `area ${a.loops[0].areaKm2}`);
+  const cells = cellsForLoop(a.loops[0].ring);
+  // 0.36 km² / ~0.015 km² per hex ≈ 24 inside, plus the hexes along the 2.4 km path.
+  assert.ok(cells.length >= 25 && cells.length <= 90, `cells ${cells.length}`);
+  // Every cell inside the square's middle is included.
+  const centre = at(300, 300);
+  assert.ok(cells.includes(latLngToCell(centre.lat, centre.lng, RULES.h3Res)));
+});
+
+test("distance is counted once and matches the route length", () => {
+  const a = analyzeTrail(ride(square(600)));
+  const total = a.bankedDistanceM + a.openDistanceM;
+  assert.ok(Math.abs(total - 2400) < 60, `distance ${total}`);
+});
+
+test("riding the same square twice closes two loops", () => {
+  const route = [...square(500), ...square(500).slice(1)];
+  assert.equal(captured(ride(route)).length, 2);
+});
+
+test("a loop shorter than the minimum ride length closes nothing", () => {
+  const a = analyzeTrail(ride(square(80))); // 320 m of riding
+  assert.equal(a.loops.length, 0);
+});
+
+test("a thin loop with too little area captures nothing", () => {
+  const a = analyzeTrail(ride(rect(250, 10)));
+  assert.equal(a.loops.length, 1);
+  assert.equal(a.loops[0].status, "too_small");
+});
+
+test("a loop bigger than 3 km² captures nothing", () => {
+  const a = analyzeTrail(ride(square(2500), { speed: 8 }));
+  assert.equal(a.loops.length, 1);
+  assert.equal(a.loops[0].status, "too_big");
+});
+
+test("a vehicle jump cuts the trail, so no loop can be closed across it", () => {
+  const out = ride([[0, 0], [400, 0]]);
+  const last = out[out.length - 1];
+  // 2 km in 6 seconds, then ride a loop that comes back to the start of the first leg.
+  const after = ride([[2400, 0], [2400, 400], [0, 400], [0, 0]], { t0: last.t + 6000 });
+  const a = analyzeTrail([...out, ...after]);
+  assert.equal(a.breaks, 1);
+  assert.equal(captured([...out, ...after]).length, 0);
+});
+
+test("a single GPS spike is ignored and the loop still closes", () => {
+  const pts = ride(square(600));
+  const k = 40;
+  pts[k] = { ...pts[k], ...at(3000, 3000) }; // one wild point
+  const a = analyzeTrail(pts);
+  assert.equal(a.breaks, 0);
+  assert.equal(a.loops.filter((l) => l.status === "captured").length, 1);
+});
+
+test("points with poor GPS accuracy are ignored", () => {
+  const pts = ride(square(600), { acc: 80 });
+  assert.equal(analyzeTrail(pts).loops.length, 0);
+});
+
+test("a fast point at the very end is left for the next upload to decide", () => {
+  const pts = ride([[0, 0], [300, 0]]);
+  const last = pts[pts.length - 1];
+  pts.push({ ...at(1500, 0), t: last.t + 3000, acc: 5 });
+  const a = analyzeTrail(pts);
+  assert.equal(a.breaks, 0);
+  assert.ok(Math.abs(a.openDistanceM - 300) < 25);
+});
+
+test("uploading in small batches gives the same result as one big upload (server replay)", () => {
+  const route = [...square(500), ...square(500).slice(1), [200, -300], [200, 0]] as [number, number][];
+  const pts = ride(route);
+  const oneShot = analyzeTrail(pts);
+
+  // Replay the way the edge function works: re-analyse the open trail after every batch.
+  let trailStart = 0;
+  let loops = 0;
+  let banked = 0;
+  let open = 0;
+  for (let end = 7; end <= pts.length + 7; end += 7) {
+    const trail = pts.slice(trailStart, Math.min(end, pts.length));
+    const a = analyzeTrail(trail);
+    loops += a.loops.filter((l) => l.status === "captured").length;
+    banked += a.bankedDistanceM;
+    open = a.openDistanceM;
+    trailStart += a.restartIndex;
+  }
+  assert.equal(loops, oneShot.loops.filter((l) => l.status === "captured").length);
+  assert.ok(Math.abs(banked + open - (oneShot.bankedDistanceM + oneShot.openDistanceM)) < 1);
+});
+
+test("standing still doesn't add distance", () => {
+  const pts = ride([[0, 0], [200, 0]]);
+  const last = pts[pts.length - 1];
+  for (let i = 1; i <= 50; i++) pts.push({ ...last, lat: last.lat + 0.000005 * (i % 2), t: last.t + i * 3000 });
+  const a = analyzeTrail(pts);
+  assert.ok(a.openDistanceM < 230, `distance ${a.openDistanceM}`);
+});
+
+test("ring area of a 1 km square is 1 km²", () => {
+  assert.ok(Math.abs(ringAreaKm2(square(1000).slice(0, 4).map(([x, y]) => at(x, y))) - 1) < 0.01);
+});
+
+test("cell geometry gives 6 boundary points around the centre", () => {
+  const p = at(0, 0);
+  const cell = latLngToCell(p.lat, p.lng, RULES.h3Res);
+  const g = cellGeometry(cell);
+  assert.equal(g.boundary.length, 6);
+  const [lat, lng] = cellToLatLng(cell);
+  assert.ok(Math.abs(g.lat - lat) < 1e-9 && Math.abs(g.lng - lng) < 1e-9);
+});
+
+test("GPX files are parsed, sorted and thinned", () => {
+  const pts = ride(square(600), { every: 1 });
+  const gpx =
+    `<?xml version="1.0"?><gpx version="1.1" creator="test"><trk><name>Morning Ride</name><trkseg>` +
+    pts
+      .map((p) => `<trkpt lat="${p.lat.toFixed(7)}" lon="${p.lng.toFixed(7)}"><ele>3.2</ele><time>${new Date(p.t).toISOString()}</time></trkpt>`)
+      .join("\n") +
+    `<trkpt lat="1" lon="1"/></trkseg></trk></gpx>`;
+  const parsed = parseGpx(gpx);
+  assert.equal(parsed.length, pts.length); // the point without a time is dropped
+  const thinned = thin(parsed);
+  assert.ok(thinned.length < parsed.length / 1.5);
+  assert.equal(captured(thinned).length, 1);
+});
+
+// ---- Strava / Garmin file formats -------------------------------------------------
+
+const loopPts = () => ride(square(600), { every: 1 });
+const toB64 = (u8: Uint8Array) => Buffer.from(u8).toString("base64");
+
+function makeTcx(pts: Pt[]) {
+  return `<?xml version="1.0"?><TrainingCenterDatabase><Activities><Activity Sport="Biking"><Lap><Track>` +
+    pts.map((p) => `<Trackpoint><Time>${new Date(p.t).toISOString()}</Time><Position><LatitudeDegrees>${p.lat}</LatitudeDegrees><LongitudeDegrees>${p.lng}</LongitudeDegrees></Position></Trackpoint>`).join("") +
+    `<Trackpoint><Time>2026-12-12T09:00:00Z</Time><HeartRateBpm><Value>120</Value></HeartRateBpm></Trackpoint>` +
+    `</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+}
+
+function makeFit(pts: Pt[]) {
+  const enc = new Encoder();
+  enc.onMesg(Profile.MesgNum.FILE_ID, { manufacturer: "development", product: 0, timeCreated: new Date(pts[0].t), type: "activity" });
+  const semi = 2 ** 31 / 180;
+  for (const p of pts) {
+    enc.onMesg(Profile.MesgNum.RECORD, { timestamp: new Date(p.t), positionLat: Math.round(p.lat * semi), positionLong: Math.round(p.lng * semi) });
+  }
+  return enc.close() as Uint8Array;
+}
+
+test("TCX files (Garmin Connect / Strava) are read and capture a loop", () => {
+  const pts = parseTcx(makeTcx(loopPts()));
+  assert.ok(pts.length > 100);
+  assert.equal(captured(thin(pts)).length, 1);
+});
+
+test("FIT files (bike computers) are read and capture a loop", () => {
+  const src = loopPts();
+  const pts = readTrack({ name: "Morning_Ride.fit", base64: toB64(makeFit(src)) });
+  // FIT stores whole seconds and ~1 cm positions
+  assert.ok(Math.abs(pts.length - src.length) <= 1, `${pts.length} vs ${src.length}`);
+  assert.ok(Math.abs(pts[10].lat - src[10].lat) < 1e-6);
+  assert.equal(captured(thin(pts)).length, 1);
+});
+
+test("Garmin 'Export Original' zip and gzipped files are unpacked", () => {
+  const fit = makeFit(loopPts());
+  const zipped = zipSync({ "123456789_ACTIVITY.fit": fit, "readme.txt": new TextEncoder().encode("hi") });
+  assert.equal(captured(thin(readTrack({ name: "activity_123456789.zip", base64: toB64(zipped) }))).length, 1);
+  assert.equal(captured(thin(readTrack({ name: "ride.fit.gz", base64: toB64(gzipSync(fit)) }))).length, 1);
+  const gpxText = `<gpx><trk><trkseg>${loopPts().map((p) => `<trkpt lat="${p.lat}" lon="${p.lng}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+  assert.equal(captured(thin(readTrack({ name: "ride.gpx.gz", base64: toB64(gzipSync(new TextEncoder().encode(gpxText))) }))).length, 1);
+});
+
+test("bad or unsupported files give a clear error", () => {
+  assert.throws(() => readTrack({ name: "notes.txt", text: "hello" }), /Unsupported file/);
+  assert.throws(() => readTrack({ name: "broken.fit", base64: toB64(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])) }), /couldn’t be read/);
+  assert.throws(() => readTrack({ name: "empty.zip", base64: toB64(zipSync({ "a.txt": new Uint8Array([1]) })) }), /no .fit/);
+});

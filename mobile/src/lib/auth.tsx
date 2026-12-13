@@ -1,0 +1,97 @@
+import type { Session } from '@supabase/supabase-js';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { getProfile, type Profile } from './api';
+import { supabase, isConfigured } from './supabase';
+
+type AuthState = {
+  session: Session | null;
+  profile: Profile | null;
+  /** True until we know who is signed in and have their profile. */
+  loading: boolean;
+  /** Set when the profile couldn't be loaded (offline). */
+  error: string | null;
+  refreshProfile: () => Promise<void>;
+  setProfile: (p: Profile) => void;
+};
+
+const AuthContext = createContext<AuthState>({
+  session: null,
+  profile: null,
+  loading: true,
+  error: null,
+  refreshProfile: async () => {},
+  setProfile: () => {},
+});
+
+type Loaded = { userId: string; profile: Profile | null; error: string | null };
+
+async function fetchProfile(userId: string): Promise<Loaded> {
+  try {
+    // The profile row is created by a database trigger at sign-up; retry briefly in case it lags.
+    let p: Profile | null = null;
+    for (let i = 0; i < 3 && !p; i++) {
+      p = await getProfile(userId);
+      if (!p) await new Promise((r) => setTimeout(r, 600));
+    }
+    return { userId, profile: p, error: p ? null : 'Your rider profile is missing. Sign out and in again.' };
+  } catch (e) {
+    return { userId, profile: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [sessionKnown, setSessionKnown] = useState(!isConfigured);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+
+  useEffect(() => {
+    if (!isConfigured) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setSessionKnown(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      setSessionKnown(true);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const userId = session?.user.id ?? null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchProfile(userId).then((l) => {
+      if (!cancelled) setLoaded(l);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const refreshProfile = useCallback(async () => {
+    if (userId) setLoaded(await fetchProfile(userId));
+  }, [userId]);
+
+  const setProfile = useCallback(
+    (p: Profile) => {
+      if (userId) setLoaded({ userId, profile: p, error: null });
+    },
+    [userId],
+  );
+
+  const current = loaded && loaded.userId === userId ? loaded : null;
+  const loading = !sessionKnown || (!!userId && !current);
+
+  return (
+    <AuthContext.Provider
+      value={{ session, profile: current?.profile ?? null, loading, error: current?.error ?? null, refreshProfile, setProfile }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export const useAuth = () => useContext(AuthContext);
+export const useUserId = () => useContext(AuthContext).session?.user.id ?? null;

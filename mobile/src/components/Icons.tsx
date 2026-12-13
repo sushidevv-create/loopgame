@@ -1,0 +1,77 @@
+import type { ColorValue } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+
+type P = { size?: number; color?: ColorValue; strokeWidth?: number };
+
+const base = (size: number, color: ColorValue, sw: number) => ({
+  width: size,
+  height: size,
+  viewBox: '0 0 24 24',
+  fill: 'none' as const,
+  stroke: color,
+  strokeWidth: sw,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+});
+
+export const MapIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" />
+    <Path d="M9 4v14M15 6v14" />
+  </Svg>
+);
+
+export const TrophyIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0V4z" />
+    <Path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+  </Svg>
+);
+
+export const UserIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={12} cy={8} r={4} />
+    <Path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+  </Svg>
+);
+
+export const BikeIcon = ({ size = 24, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={5.5} cy={17} r={3.5} />
+    <Circle cx={18.5} cy={17} r={3.5} />
+    <Path d="M5.5 17 9 9h6l3.5 8M9 9 7.5 6H5M15 9l-3.5 8" />
+  </Svg>
+);
+
+export const ClockIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={12} cy={13} r={8} />
+    <Path d="M12 9v4l2 2M9 2h6" />
+  </Svg>
+);
+
+export const CheckIcon = ({ size = 18, color = '#fff', strokeWidth = 3 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M5 12l5 5 9-10" />
+  </Svg>
+);
+
+export const UploadIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+  </Svg>
+);
+
+export const AlertIcon = ({ size = 18, color = '#fff', strokeWidth = 2.5 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M12 8v5M12 17h.01" />
+    <Circle cx={12} cy={12} r={9} />
+  </Svg>
+);
+
+export const LocateIcon = ({ size = 20, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={12} cy={12} r={4} />
+    <Path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+  </Svg>
+);

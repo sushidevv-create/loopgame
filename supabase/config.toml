@@ -1,0 +1,5 @@
+project_id = "loop"
+
+[functions.ride]
+# The function checks the signed-in user itself.
+verify_jwt = false

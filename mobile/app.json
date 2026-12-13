@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "LOOP",
+    "slug": "loop",
+    "version": "0.1.0",
+    "scheme": "loop",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0E1116",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.loop.rides"
+    },
+    "android": {
+      "package": "app.loop.rides",
+      "adaptiveIcon": {
+        "backgroundColor": "#0E1116",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "LOOP",
+      "shortName": "LOOP",
+      "themeColor": "#0E1116",
+      "backgroundColor": "#0E1116",
+      "description": "Ride loops. Capture the map."
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LOOP uses your location while you ride to draw your trail and capture territory."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

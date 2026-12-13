@@ -1,0 +1,429 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { GameMap, type GameMapHandle } from '../components/GameMap';
+import { HexScene } from '../components/HexScene';
+import { AlertIcon, LocateIcon } from '../components/Icons';
+import { Body, Button, Display, Muted, Toast } from '../components/ui';
+import { useHexes } from '../hooks/useHexes';
+import { useScreenAwake } from '../hooks/useScreenAwake';
+import { describeEvent, finishRide, sendPoints, startRide, type UploadPoint } from '../lib/api';
+import { useUserId } from '../lib/auth';
+import { confirm } from '../lib/dialog';
+import { FIRST_CAPTURE_KEY } from '../lib/flags';
+import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
+import { requestPermission, watchPosition, type Fix } from '../lib/location';
+import { C, F, GAME } from '../lib/theme';
+import { WORLD, type LatLng, type MapRegion } from '../lib/types';
+
+type Phase = 'starting' | 'riding' | 'paused' | 'finishing' | 'error';
+type ToastMsg = { id: number; title: string; detail?: string; kind: 'good' | 'warn' };
+
+const FLUSH_EVERY_MS = 8000;
+
+/** Back to the map. On the web, replace the address too, so a reload doesn't start a new ride. */
+function leaveRide() {
+  if (Platform.OS === 'web' || !router.canGoBack()) router.replace('/');
+  else router.back();
+}
+const MAX_ACC_M = 30;
+const MAX_SPEED_MPS = 60 / 3.6;
+
+export default function RideScreen() {
+  const awake = useScreenAwake();
+  const me = useUserId();
+  const map = useRef<GameMapHandle>(null);
+
+  const [phase, setPhase] = useState<Phase>('starting');
+  const [error, setError] = useState<string | null>(null);
+  const [rideId, setRideId] = useState<string | null>(null);
+  const [region, setRegion] = useState<MapRegion | null>(null);
+  const [trail, setTrail] = useState<LatLng[]>([]);
+  const [pos, setPos] = useState<LatLng | null>(null);
+  const [speedKmh, setSpeedKmh] = useState(0);
+  const [distance, setDistance] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [hexes, setHexes] = useState(0);
+  const [trailStart, setTrailStart] = useState<LatLng | null>(null);
+  const [openDistance, setOpenDistance] = useState(0);
+  const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [weakGps, setWeakGps] = useState(false);
+  const [follow, setFollow] = useState(true);
+  const [celebrate, setCelebrate] = useState<number | null>(null);
+
+  const buffer = useRef<UploadPoint[]>([]);
+  const sending = useRef(false);
+  const lastGood = useRef<{ p: LatLng; t: number } | null>(null);
+  const runningSince = useRef<number | null>(null);
+  const banked = useRef(0);
+  const followRef = useRef(true);
+  const firstFix = useRef(true);
+
+  useEffect(() => {
+    followRef.current = follow;
+  }, [follow]);
+
+  const { visible } = useHexes(region);
+
+  const showToast = useCallback((t: Omit<ToastMsg, 'id'>) => {
+    const id = Date.now();
+    setToast({ ...t, id });
+    setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 6000);
+  }, []);
+
+  // ---- start -------------------------------------------------------------
+  useEffect(() => {
+    (async () => {
+      const permission = await requestPermission();
+      if (permission !== 'granted') {
+        setError(
+          Platform.OS === 'web'
+            ? 'LOOP needs your location to record a ride. Allow location for this site in your browser settings, then try again.'
+            : 'LOOP needs your location to record a ride. Turn it on in Settings.',
+        );
+        setPhase('error');
+        return;
+      }
+      try {
+        const { rideId } = await startRide();
+        setRideId(rideId);
+        runningSince.current = Date.now();
+        setPhase('riding');
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setPhase('error');
+      }
+    })();
+  }, []);
+
+  // ---- GPS ---------------------------------------------------------------
+  const onFix = useCallback((f: Fix) => {
+    const p = { latitude: f.lat, longitude: f.lng };
+    buffer.current.push({ lat: f.lat, lng: f.lng, t: f.t, acc: f.acc, mocked: f.mocked });
+    setPos(p);
+    if (firstFix.current) {
+      firstFix.current = false;
+      map.current?.centerOn(p, true);
+    }
+    if (f.acc != null && f.acc > MAX_ACC_M) {
+      setWeakGps(true);
+      return; // too fuzzy to draw or count
+    }
+    setWeakGps(false);
+
+    const prev = lastGood.current;
+    if (prev) {
+      const d = distM(prev.p, p);
+      const dt = (f.t - prev.t) / 1000;
+      if (dt > 0 && d / dt <= MAX_SPEED_MPS && d >= 2) setDistance((x) => x + d);
+      const v = f.speed != null && f.speed >= 0 ? f.speed : dt > 0 ? d / dt : 0;
+      setSpeedKmh(Math.min(99, v * 3.6));
+    }
+    lastGood.current = { p, t: f.t };
+    setTrail((tr) => (tr.length > 5000 ? [...tr.slice(-4000), p] : [...tr, p]));
+    if (followRef.current && !firstFix.current) map.current?.centerOn(p);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'riding') return;
+    return watchPosition(onFix, (message, fatal) => {
+      if (fatal) {
+        setError(message);
+        setPhase('error');
+      } else setWeakGps(true);
+    });
+  }, [phase, onFix]);
+
+  // ---- timer -------------------------------------------------------------
+  useEffect(() => {
+    const id = setInterval(() => {
+      const live = runningSince.current ? Date.now() - runningSince.current : 0;
+      setElapsed(banked.current + live);
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // ---- upload ------------------------------------------------------------
+  const flush = useCallback(async () => {
+    if (!rideId || sending.current || buffer.current.length === 0) return true;
+    sending.current = true;
+    const batch = buffer.current.slice(0, 500);
+    try {
+      const res = await sendPoints(rideId, batch);
+      buffer.current.splice(0, batch.length);
+      setOffline(false);
+      setHexes(res.hexesCaptured);
+      setOpenDistance(res.openDistanceM);
+      setTrailStart(res.trailStart ? { latitude: res.trailStart.lat, longitude: res.trailStart.lng } : null);
+      for (const e of res.events) {
+        const d = describeEvent(e);
+        showToast({ ...d, kind: e.type === 'captured' ? 'good' : 'warn' });
+        if (e.type === 'captured' && e.hexes > 0 && (await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) !== '1') {
+          AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
+          setCelebrate(e.hexes);
+        }
+      }
+      if (res.warning) showToast({ title: 'GPS problem', detail: res.warning, kind: 'warn' });
+      return true;
+    } catch {
+      setOffline(true);
+      return false;
+    } finally {
+      sending.current = false;
+    }
+  }, [rideId, showToast]);
+
+  useEffect(() => {
+    if (!rideId) return;
+    const id = setInterval(flush, FLUSH_EVERY_MS);
+    return () => clearInterval(id);
+  }, [rideId, flush]);
+
+  // ---- controls ----------------------------------------------------------
+  function togglePause() {
+    if (phase === 'riding') {
+      if (runningSince.current) banked.current += Date.now() - runningSince.current;
+      runningSince.current = null;
+      setPhase('paused');
+      flush();
+    } else if (phase === 'paused') {
+      runningSince.current = Date.now();
+      setPhase('riding');
+    }
+  }
+
+  const finish = useCallback(async () => {
+    setPhase('finishing');
+    for (let i = 0; i < 5 && buffer.current.length; i++) {
+      if (!(await flush())) break;
+    }
+    try {
+      if (rideId) await finishRide(rideId);
+    } catch {
+      // the daily job closes forgotten rides anyway
+    }
+    leaveRide();
+  }, [flush, rideId]);
+
+  const confirmFinish = useCallback(async () => {
+    if (!rideId) return leaveRide();
+    if (await confirm('Finish ride?', 'Your captured hexes stay on the map until midnight UTC.', 'Finish', true)) finish();
+  }, [rideId, finish]);
+
+  // Android back button
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      confirmFinish();
+      return true;
+    });
+    return () => sub.remove();
+  }, [confirmFinish]);
+
+  // Browser: warn before closing or reloading the tab mid-ride.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || (phase !== 'riding' && phase !== 'paused')) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [phase]);
+
+  // ---- "close your loop" hint ------------------------------------------
+  const hint = useMemo(() => {
+    if (!trailStart || !pos || openDistance < GAME.minLoopLenM) return null;
+    const toStart = distM(pos, trailStart);
+    let idx = 0;
+    let best = Infinity;
+    for (let i = Math.max(0, trail.length - 4000); i < trail.length; i++) {
+      const d = distM(trail[i], trailStart);
+      if (d < best) {
+        best = d;
+        idx = i;
+      }
+    }
+    const area = ringAreaKm2(trail.slice(idx));
+    return {
+      toStart: Math.round(toStart),
+      hexesInside: Math.round(area / GAME.hexAreaKm2),
+      tooBig: area > GAME.maxAreaKm2,
+      closeness: Math.max(0.03, Math.min(1, 1 - toStart / 1000)),
+    };
+  }, [trailStart, pos, openDistance, trail]);
+
+  // ---- render ------------------------------------------------------------
+  if (phase === 'error') {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, padding: 24, justifyContent: 'center', gap: 16 }}>
+        <Display style={{ fontSize: 24 }}>Can’t record the ride</Display>
+        <Body style={{ color: C.textSoft }}>{error}</Body>
+        <Button label="Back to map" onPress={leaveRide} />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <GameMap
+        ref={map}
+        hexes={visible}
+        me={me}
+        initialRegion={WORLD}
+        onRegionChange={setRegion}
+        onUserPan={() => setFollow(false)}
+        user={pos}
+        trail={trail}
+        closeLine={hint && pos && trailStart ? [pos, trailStart] : null}
+        trailStart={openDistance > 0 ? trailStart : null}
+        bottomInset={230}
+      />
+
+      <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
+        <View style={st.statsCard}>
+          <View style={st.row}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
+              <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
+              <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]}>
+                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : 'Recording'}
+              </Text>
+              {offline ? <Muted style={{ color: '#FF8A4C' }}>· offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>· weak GPS</Muted> : null}
+            </View>
+            <Body style={{ fontSize: 13, color: C.textSoft }}>
+              This ride <Text style={{ fontFamily: F.display, color: C.accent }}>+{hexes} hexes</Text>
+            </Body>
+          </View>
+          <View style={st.statsGrid}>
+            <Stat label="Distance" value={km(distance)} unit=" km" />
+            <Stat label="Time" value={formatDuration(elapsed)} />
+            <Stat label="Speed" value={speedKmh.toFixed(1)} unit=" km/h" />
+          </View>
+        </View>
+
+        {awake.ok === false ? (
+          <View style={st.warn}>
+            <AlertIcon size={18} color="#FF8A4C" />
+            <View style={{ flex: 1, gap: 6 }}>
+              <Body style={{ fontSize: 13 }}>Your screen may turn off, which pauses recording.</Body>
+              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Pressable accessibilityRole="button" onPress={awake.retry} style={st.warnBtn}>
+                  <Text style={{ fontFamily: F.bodyBold, color: C.accentInk, fontSize: 13 }}>Keep screen on</Text>
+                </Pressable>
+                <Muted style={{ flex: 1, minWidth: 140 }}>or set Auto-Lock to Never</Muted>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {toast ? <Toast title={toast.title} detail={toast.detail} kind={toast.kind} /> : null}
+      </SafeAreaView>
+
+      {!follow ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Follow my position"
+          onPress={() => {
+            setFollow(true);
+            if (pos) map.current?.centerOn(pos);
+          }}
+          style={st.locate}
+        >
+          <LocateIcon color={C.text} />
+        </Pressable>
+      ) : null}
+
+      <View style={st.sheet}>
+        <View style={st.sheetInner}>
+          {hint ? (
+            <>
+              <View style={st.row}>
+                <Display style={{ fontSize: 18 }}>{hint.tooBig ? 'Loop too big to capture' : 'Close your loop'}</Display>
+                <Muted style={{ fontSize: 13 }}>{hint.tooBig ? `max ${GAME.maxAreaKm2} km²` : `≈ ${hint.hexesInside} hexes inside`}</Muted>
+              </View>
+              <Muted style={{ fontSize: 13, color: C.textSoft }}>{hint.toStart} m back to where this loop started</Muted>
+              <View style={st.track}>
+                <View style={[st.fill, { width: `${Math.round(hint.closeness * 100)}%` }]} />
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: 4 }}>
+              <Display style={{ fontSize: 18 }}>Ride a loop</Display>
+              <Muted style={{ fontSize: 13, color: C.textSoft }}>
+                Come back to a point you’ve passed (after {GAME.minLoopLenM} m+) to capture everything inside.
+              </Muted>
+            </View>
+          )}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button
+              label={phase === 'paused' ? 'Resume' : 'Pause'}
+              variant="secondary"
+              onPress={togglePause}
+              disabled={phase !== 'riding' && phase !== 'paused'}
+              style={{ flex: 1, height: 54 }}
+            />
+            <Button label="Finish ride" onPress={confirmFinish} busy={phase === 'finishing'} disabled={phase === 'starting'} style={{ flex: 1, height: 54 }} />
+          </View>
+        </View>
+      </View>
+
+      {celebrate != null ? (
+        <View style={st.celebrate}>
+          <View style={st.celebrateCard}>
+            <HexScene variant="capture" width={260} />
+            <Display style={{ fontSize: 40, color: C.accent }}>+{celebrate} hexes</Display>
+            <Display style={{ fontSize: 22, textAlign: 'center' }}>Your first territory!</Display>
+            <Body style={{ color: C.textSoft, textAlign: 'center' }}>
+              It’s yours until midnight UTC — or until someone loops around it. Keep riding to grow it.
+            </Body>
+            <Button label="Keep riding" onPress={() => setCelebrate(null)} style={{ alignSelf: 'stretch' }} />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Muted>{label}</Muted>
+      <Display style={{ fontSize: 24 }}>
+        {value}
+        {unit ? <Text style={{ fontSize: 13, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
+      </Display>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  statsCard: { backgroundColor: C.overlay, borderColor: C.border, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
+  statsGrid: { flexDirection: 'row', gap: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  status: { fontFamily: F.bodySemi, fontSize: 13 },
+  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#2A1A12', borderWidth: 1, borderColor: '#6B3A1E' },
+  warnBtn: { backgroundColor: '#FF8A4C', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, minHeight: 36, justifyContent: 'center' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  sheetInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 34, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  track: { height: 8, borderRadius: 999, backgroundColor: C.border, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: C.accent, borderRadius: 999 },
+  locate: {
+    position: 'absolute',
+    right: 16,
+    bottom: 240,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.overlay,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(14,17,22,0.88)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  celebrateCard: { width: '100%', maxWidth: 400, alignItems: 'center', gap: 12, padding: 20, borderRadius: 24, backgroundColor: C.panel, borderWidth: 1, borderColor: C.toastBorder },
+});

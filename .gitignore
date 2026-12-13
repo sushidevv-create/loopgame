@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+mobile/dist/
+mobile/.expo/
+mobile/public/vendor/
+*.log
+.DS_Store
+supabase/.temp/
+supabase/.branches/
+tools/browser-check/shots/
+tools/browser-check/fixtures.json

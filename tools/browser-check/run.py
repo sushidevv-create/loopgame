@@ -1,0 +1,324 @@
+"""Drive the built LOOP website in headless Chrome against a fake Supabase backend.
+
+Usage (from the repo root):
+  cd mobile && CI=1 EXPO_PUBLIC_SUPABASE_URL=https://test-project.supabase.co \
+     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_testkey123 npm run build:web && cd ..
+  node tools/browser-check/fixtures.mjs            # once: fake map data (neutral test city)
+  node tools/browser-check/server.mjs mobile/dist & # serves the site on :8765
+  python3 tools/browser-check/run.py [welcome invite onboarding map feedback newrider ride]
+
+Screenshots go to tools/browser-check/shots/. Console errors are printed at the end
+(WebSocket errors are expected: the fake backend has no realtime).
+"""
+import base64, json, time, os, sys, shutil
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+
+BASE = "http://localhost:8765"
+SUPA = "https://test-project.supabase.co"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHOTS = os.path.join(HERE, "shots")
+FX = json.load(open(os.path.join(HERE, "fixtures.json")))
+ME = FX["ME"]
+RIDERS = {r["id"]: r for r in FX["riders"]}
+os.makedirs(SHOTS, exist_ok=True)
+CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+CENTER = {"latitude": 52.3676, "longitude": 4.9041}
+
+
+def jwt(sub):
+    b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+    return f'{b({"alg":"HS256","typ":"JWT"})}.{b({"sub":sub,"role":"authenticated","aud":"authenticated","exp":int(time.time())+3600,"email":"rider@example.com"})}.sig'
+
+
+USER = {"id": ME, "aud": "authenticated", "role": "authenticated", "email": "rider@example.com",
+        "app_metadata": {"provider": "email"}, "user_metadata": {}, "created_at": "2026-12-01T10:00:00Z"}
+SESSION = {"access_token": jwt(ME), "refresh_token": "refresh-test", "expires_in": 3600,
+           "expires_at": int(time.time()) + 3600, "token_type": "bearer", "user": USER}
+
+CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*",
+        "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Expose-Headers": "*"}
+
+STYLE = {"version": 8, "name": "Dark test", "sources": {}, "layers": [
+    {"id": "bg", "type": "background", "paint": {"background-color": "#12151b"}}]}
+
+errors = []
+
+
+class Backend:
+    def __init__(self, onboarded=True, my_hexes=60, clubs=None):
+        self.profile = {"id": ME, "username": "you_rider" if onboarded else "rider_111111",
+                        "color": "#C6F432", "onboarded": onboarded}
+        self.my_hexes = my_hexes
+        self.clubs = clubs if clubs is not None else []
+        self.points_calls = 0
+        self.calls = []
+
+    def today_rows(self):
+        counts = {}
+        for h in FX["hexes"]:
+            counts[h["owner"]] = counts.get(h["owner"], 0) + 1
+        counts[ME] = self.my_hexes
+        rows = sorted(counts.items(), key=lambda kv: -kv[1])
+        pts = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10]
+        return [{"rank": i + 1, "user_id": uid, "username": RIDERS[uid]["username"], "color": RIDERS[uid]["color"],
+                 "hexes": n, "points": pts[i] if i < 10 else 0, "riders": len(rows)} for i, (uid, n) in enumerate(rows)]
+
+    def rpc(self, name, body):
+        if name == "get_hexes":
+            return [h for h in FX["hexes"] if self.my_hexes or h["owner"] != ME]
+        if name == "get_my_today":
+            rank = next((r["rank"] for r in self.today_rows() if r["user_id"] == ME), None)
+            return [{"rank": rank if self.my_hexes else None, "hexes": self.my_hexes, "riders": 4}]
+        if name == "get_today_leaderboard":
+            return self.today_rows()
+        if name in ("get_club_today",):
+            return [{k: r[k] for k in ("rank", "user_id", "username", "color", "hexes", "riders")} for r in self.today_rows()]
+        if name in ("get_season_leaderboard", "get_club_season"):
+            data = [(ME, 1240, 14), ("22222222-2222-4222-8222-222222222222", 1185, 13),
+                    ("33333333-3333-4333-8333-333333333333", 990, 12), ("44444444-4444-4444-8444-444444444444", 640, 9)]
+            return [{"rank": i + 1, "user_id": u, "username": RIDERS[u]["username"], "color": RIDERS[u]["color"],
+                     "points": p, "days_in_top10": d} for i, (u, p, d) in enumerate(data)]
+        if name == "get_my_stats":
+            return [{"season_points": 1240, "season_rank": 1, "season_distance_m": 642000, "season_hexes": 3918}]
+        if name == "get_my_clubs":
+            return self.clubs
+        if name == "club_preview":
+            return [{"name": "Sunday Riders", "members": 12}]
+        if name == "join_club":
+            c = {"id": "club-1", "name": "Sunday Riders", "code": body.get("p_code", "abc"), "role": "member", "members": 13}
+            if not self.clubs:
+                self.clubs.append(c)
+            return [{"id": c["id"], "name": c["name"]}]
+        if name == "create_club":
+            c = {"id": "club-2", "name": body["p_name"], "code": "k7m2qx9p", "role": "owner", "members": 1}
+            self.clubs.append(c)
+            return [{"id": c["id"], "name": c["name"], "code": c["code"]}]
+        return []
+
+    def handle(self, route):
+        req = route.request
+        u = urlparse(req.url)
+        if req.method == "OPTIONS":
+            return route.fulfill(status=204, headers=CORS)
+        if u.netloc == "tiles.openfreemap.org":
+            return route.fulfill(status=200, headers={**CORS, "Content-Type": "application/json"}, body=json.dumps(STYLE))
+        p = u.path
+        body = {}
+        try:
+            body = json.loads(req.post_data or "{}")
+        except Exception:
+            pass
+        self.calls.append((req.method, p))
+        out, status = None, 200
+        if p.startswith("/auth/v1/"):
+            if p.endswith("/user"):
+                out = USER
+            elif p.endswith("/token") or p.endswith("/verify"):
+                out = SESSION
+            else:
+                out = {}
+        elif p.startswith("/rest/v1/rpc/"):
+            out = self.rpc(p.rsplit("/", 1)[1], body)
+        elif p.startswith("/rest/v1/profiles"):
+            if req.method == "PATCH":
+                self.profile.update(body)
+                return route.fulfill(status=204, headers=CORS)
+            accept = req.headers.get("accept", "")
+            out = self.profile if "vnd.pgrst.object" in accept else [self.profile]
+        elif p.startswith("/rest/v1/rides"):
+            out = [{"id": "r1", "started_at": "2026-12-13T09:00:00Z", "ended_at": "2026-12-13T09:52:10Z", "distance_m": 18400,
+                    "hexes_captured": 86, "loops_closed": 2, "source": "live", "status": "finished"},
+                   {"id": "r2", "started_at": "2026-12-10T17:00:00Z", "ended_at": "2026-12-10T18:24:00Z", "distance_m": 32100,
+                    "hexes_captured": 140, "loops_closed": 4, "source": "import", "status": "finished"}]
+        elif p == "/functions/v1/ride":
+            a = body.get("action")
+            self.calls.append(("ACTION", a))
+            if a == "start":
+                out = {"rideId": "ride-123"}
+            elif a == "points":
+                self.points_calls += 1
+                pts = body.get("points") or []
+                start = pts[0] if pts else {"lat": CENTER["latitude"], "lng": CENTER["longitude"]}
+                ev = []
+                if self.points_calls == 2:
+                    ev = [{"type": "captured", "hexes": 42, "stolen": [{"username": "marco_r", "count": 9}]}]
+                out = {"accepted": len(pts), "distanceM": 1840, "hexesCaptured": 42 if self.points_calls >= 2 else 0,
+                       "loopsClosed": 1 if self.points_calls >= 2 else 0,
+                       "trailStart": {"lat": CENTER["latitude"] - 0.0012, "lng": CENTER["longitude"] - 0.002},
+                       "openDistanceM": 650, "events": ev, "warning": None}
+            elif a == "feedback":
+                self.calls.append(("FEEDBACK", body.get("message", "") + " | " + json.dumps(body.get("context"))))
+                out = {"ok": True, "filed": True}
+            elif a == "finish":
+                self.calls.append(("FINISH", ""))
+                out = {"distance_m": 1840, "hexes_captured": 42, "loops_closed": 1}
+        else:
+            out = {}
+        route.fulfill(status=status, headers={**CORS, "Content-Type": "application/json"}, body=json.dumps(out))
+
+
+def new_page(browser, backend, signed_in=True, first_capture_done=True, location_ok=True):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True,
+                              geolocation=CENTER, permissions=["geolocation"])
+    init = ""
+    if signed_in:
+        init += f"localStorage.setItem('sb-test-project-auth-token', {json.dumps(json.dumps(SESSION))});"
+    if first_capture_done:
+        init += "localStorage.setItem('loop.firstCaptureDone','1');"
+    if location_ok:
+        init += "localStorage.setItem('loop.locationOk','1');"
+    ctx.add_init_script(init)
+    ctx.route(f"{SUPA}/**", backend.handle)
+    ctx.route("https://tiles.openfreemap.org/**", backend.handle)
+    page = ctx.new_page()
+    name = [None]
+
+    def on_console(m):
+        if m.type == "error":
+            errors.append(f"[{name[0]}] console: {m.text[:300]}")
+    page.on("console", on_console)
+    page.on("pageerror", lambda e: errors.append(f"[{name[0]}] pageerror: {str(e)[:300]}"))
+    page.on("dialog", lambda d: (errors.append(f"[{name[0]}] dialog: {d.message[:200]}") if False else None, d.accept()))
+    return ctx, page, name
+
+
+def shot(page, name, wait_text=None, settle=1.5):
+    if wait_text:
+        page.get_by_text(wait_text, exact=False).first.wait_for(timeout=20000)
+    time.sleep(settle)
+    page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
+    print("shot", name)
+
+
+def main():
+    only = sys.argv[1:] or None
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True,
+                                    args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+
+        def want(k):
+            return only is None or k in only
+
+        if want("welcome"):
+            b = Backend()
+            ctx, page, name = new_page(browser, b, signed_in=False)
+            name[0] = "welcome"
+            page.goto(BASE + "/")
+            shot(page, "01-welcome", "Get started", settle=2.5)
+            page.get_by_text("Get started").click()
+            shot(page, "02-login", "Send code")
+            ctx.close()
+
+        if want("invite"):
+            b = Backend()
+            ctx, page, name = new_page(browser, b, signed_in=False)
+            name[0] = "invite"
+            page.goto(BASE + "/join/k7m2qx9p")
+            shot(page, "03-invite-welcome", "invited to join", settle=2)
+            print("  url after invite:", page.url)
+            ctx.close()
+
+        if want("onboarding"):
+            b = Backend(onboarded=False, my_hexes=0)
+            ctx, page, name = new_page(browser, b, first_capture_done=False, location_ok=False)
+            name[0] = "onboarding"
+            page.add_init_script("localStorage.setItem('loop.pendingInvite','k7m2qx9p')")
+            page.goto(BASE + "/")
+            shot(page, "04-onb-name", "Welcome to Sunday Riders")
+            page.get_by_label("Rider name").fill("anna_rides")
+            page.get_by_text("Orange", exact=False)  # noop
+            page.get_by_text("Continue").click()
+            shot(page, "05-onb-capture", "own what")
+            page.get_by_text("Next").click()
+            shot(page, "06-onb-steal", "Take ground")
+            page.get_by_text("Next").click()
+            shot(page, "07-onb-score", "Hold it till midnight")
+            page.get_by_text("Next").click()
+            shot(page, "08-onb-setup", "Before you ride")
+            page.get_by_text("Next").click()
+            shot(page, "09-onb-location", "Allow location")
+            page.get_by_role("button", name="Allow location").click()
+            shot(page, "10-after-onboarding", "Leaderboard", settle=3)
+            print("  profile after onboarding:", b.profile, "clubs:", [c["name"] for c in b.clubs])
+            print("  url after onboarding:", page.url)
+            ctx.close()
+
+        if want("map"):
+            b = Backend(my_hexes=60, clubs=[{"id": "club-1", "name": "Sunday Riders", "code": "k7m2qx9p", "role": "owner", "members": 12}])
+            ctx, page, name = new_page(browser, b)
+            name[0] = "map"
+            page.goto(BASE + "/")
+            shot(page, "11-map", "You hold", settle=5)
+            page.get_by_text("Leaders").last.click()
+            shot(page, "12-leaderboard-club", "Club ranking", settle=2)
+            page.get_by_text("Season").click()
+            shot(page, "13-leaderboard-season", "days in the top 10", settle=1.5)
+            page.get_by_text("Profile").last.click()
+            shot(page, "14-profile", "Invite riders", settle=2)
+            page.mouse.wheel(0, 600)
+            shot(page, "15-profile-scrolled", None, settle=1)
+            ctx.close()
+
+        if want("feedback"):
+            b = Backend(my_hexes=10)
+            ctx, page, name = new_page(browser, b)
+            name[0] = "feedback"
+            page.goto(BASE + "/profile")
+            page.get_by_text("Send feedback").wait_for(timeout=30000)
+            page.get_by_text("Something’s wrong").click()
+            page.get_by_label("Feedback").fill("Map took long to load on my phone")
+            page.get_by_label("Feedback").scroll_into_view_if_needed()
+            shot(page, "20-feedback", None, settle=1)
+            page.get_by_role("button", name="Send").click()
+            time.sleep(2)
+            print("  feedback calls:", [c[1] for c in b.calls if c[0] == "FEEDBACK"])
+            ctx.close()
+
+        if want("newrider"):
+            b = Backend(my_hexes=0)
+            ctx, page, name = new_page(browser, b, first_capture_done=False)
+            name[0] = "newrider"
+            page.goto(BASE + "/")
+            shot(page, "16-map-first-goal", "FIRST GOAL", settle=4)
+            ctx.close()
+
+        if want("ride"):
+            b = Backend(my_hexes=0)
+            ctx, page, name = new_page(browser, b, first_capture_done=False)
+            name[0] = "ride"
+            page.goto(BASE + "/")
+            page.get_by_text("Start ride").wait_for(timeout=20000)
+            time.sleep(2)
+            page.get_by_text("Start ride").click()
+            page.get_by_text("Recording", exact=True).wait_for(timeout=20000)
+            # ride a small loop: ~15 m steps every 1.2 s
+            import math
+            lat0, lng0 = CENTER["latitude"] - 0.0012, CENTER["longitude"] - 0.002
+            # ~9 m per second ≈ 32 km/h, a realistic bike speed
+            for i in range(40):
+                a = i / 48 * 2 * math.pi
+                ctx.set_geolocation({"latitude": lat0 + 0.0011 * math.sin(a), "longitude": lng0 + 0.0018 * (1 - math.cos(a)), "accuracy": 8})
+                time.sleep(1.0)
+            shot(page, "17-ride", "Close your loop", settle=1)
+            page.get_by_text("Your first territory").wait_for(timeout=20000)
+            shot(page, "18-ride-celebration", None, settle=1)
+            page.get_by_role("button", name="Keep riding").click()
+            page.on("requestfailed", lambda r: print("   reqfailed", r.url[:80], r.failure))
+            page.on("request", lambda r: print("   req", r.method, r.url[-40:], (r.post_data or "")[:60]) if "functions" in r.url else None)
+            page.on("console", lambda m: print("   console", m.type, m.text[:200]) if "WebSocket" not in m.text else None)
+            print("   clicking finish")
+            page.get_by_role("button", name="Finish ride").click()
+            time.sleep(5)
+            print("  location.href:", page.evaluate("location.href"), "history.length:", page.evaluate("history.length"))
+            print("  url after finish:", page.url, "| actions:", [c[1] for c in b.calls if c[0] == "ACTION"])
+            page.screenshot(path=os.path.join(SHOTS, "19-after-finish.png"))
+            ctx.close()
+
+        browser.close()
+    print("\nERRORS:" if errors else "\nNo console errors.")
+    for e in errors:
+        print(" ", e)
+
+
+main()

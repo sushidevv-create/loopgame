@@ -1,0 +1,99 @@
+// Runs the real migration in an in-memory Postgres and checks who can read and write what.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+const A = "11111111-1111-1111-1111-111111111111";
+const B = "22222222-2222-2222-2222-222222222222";
+
+async function setup() {
+  const db = new PGlite();
+  await db.exec(`
+    create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+    create schema auth; grant usage on schema auth to anon, authenticated, service_role;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.uid', true), '')::uuid $$;
+    grant execute on function auth.uid() to anon, authenticated, service_role;
+    create publication supabase_realtime;
+    create schema cron;
+    create function cron.schedule(name text, sched text, cmd text) returns bigint language sql as $$ select 1::bigint $$;
+    revoke all on schema public from public;
+    alter default privileges in schema public revoke execute on functions from public;
+  `);
+  const sql = fs.readFileSync(new URL("../migrations/20261212000000_init.sql", import.meta.url), "utf8").replace("create extension if not exists pg_cron;", "");
+  await db.exec(sql);
+  await db.exec(`insert into auth.users values ('${A}'), ('${B}');`);
+  return db;
+}
+
+async function as(db, role, uid, q) {
+  await db.exec(`reset role; set request.jwt.uid = '${uid}'; set role ${role}`);
+  try {
+    return (await db.query(q)).rows;
+  } finally {
+    await db.exec("reset role");
+  }
+}
+
+const denied = (p) => assert.rejects(p, /permission denied/);
+
+test("migration runs and new riders get a profile", async () => {
+  const db = await setup();
+  const rows = (await db.query("select username, onboarded from profiles order by username")).rows;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].onboarded, false);
+});
+
+test("signed-in riders can use the game functions", async () => {
+  const db = await setup();
+  await db.exec(`insert into hex_ownership (round_date,h3,owner,lat,lng,boundary) select today_utc(),'t'||g,'${A}',52,4,'[]' from generate_series(1,5) g`);
+  assert.equal((await as(db, "authenticated", A, "select * from get_hexes(51,3,53,5)")).length, 5);
+  assert.equal((await as(db, "authenticated", A, "select * from get_today_leaderboard()"))[0].points, 100);
+  assert.equal(Number((await as(db, "authenticated", A, "select * from get_my_today()"))[0].hexes), 5);
+  const club = (await as(db, "authenticated", A, "select * from create_club('Test Club')"))[0];
+  await as(db, "authenticated", B, `select * from join_club('${club.code.toUpperCase()}')`);
+  assert.equal((await as(db, "authenticated", B, `select * from get_club_today('${club.id}')`)).length, 2);
+  assert.equal((await as(db, "authenticated", B, `select * from get_club_season('${club.id}')`)).length, 2);
+});
+
+test("riders can only edit their own name, colour and onboarding flag", async () => {
+  const db = await setup();
+  assert.equal((await as(db, "authenticated", A, `update profiles set username='anna', onboarded=true where id='${A}' returning id`)).length, 1);
+  assert.equal((await as(db, "authenticated", A, `update profiles set username='hijack' where id='${B}' returning id`)).length, 0);
+  await denied(as(db, "authenticated", A, `update profiles set created_at=now() where id='${A}'`));
+});
+
+test("private data stays private", async () => {
+  const db = await setup();
+  for (const t of ["ride_points", "feedback", "clubs", "club_members"]) await denied(as(db, "authenticated", A, `select * from ${t}`));
+  await denied(as(db, "authenticated", A, `insert into hex_ownership (round_date,h3,owner,lat,lng,boundary) values (today_utc(),'x','${A}',1,1,'[]')`));
+  await denied(as(db, "authenticated", A, "select close_round(today_utc())"));
+  await db.exec(`insert into rides (user_id) values ('${A}'), ('${B}')`);
+  assert.equal((await as(db, "authenticated", A, "select * from rides")).length, 1); // only their own
+  const club = (await as(db, "authenticated", A, "select * from create_club('Secret Club')"))[0];
+  assert.equal((await as(db, "authenticated", B, `select * from get_club_today('${club.id}')`)).length, 0); // not a member
+});
+
+test("anonymous visitors only get the invite preview", async () => {
+  const db = await setup();
+  await denied(as(db, "anon", "", "select * from profiles"));
+  await denied(as(db, "anon", "", "select * from get_hexes(0,0,1,1)"));
+  await denied(as(db, "anon", "", "select * from create_club('x club')"));
+  const club = (await as(db, "authenticated", A, "select * from create_club('Open Club')"))[0];
+  assert.equal((await as(db, "anon", "", `select * from club_preview('${club.code}')`))[0].name, "Open Club");
+});
+
+test("the server role can write rides, points and feedback", async () => {
+  const db = await setup();
+  const ride = (await as(db, "service_role", "", `insert into rides (user_id) values ('${A}') returning id`))[0];
+  await as(db, "service_role", "", `insert into ride_points (ride_id,lat,lng,t) values ('${ride.id}',1,1,1)`);
+  await as(db, "service_role", "", `insert into feedback (user_id, message) values ('${A}', 'hello there')`);
+});
+
+test("closing a round awards points once", async () => {
+  const db = await setup();
+  await db.exec(`insert into hex_ownership (round_date,h3,owner,lat,lng,boundary) select today_utc()-1,'y'||g,'${B}',1,1,'[]' from generate_series(1,3) g`);
+  assert.equal((await db.query("select close_round(today_utc()-1) as n")).rows[0].n, 1);
+  assert.equal((await db.query("select close_round(today_utc()-1) as n")).rows[0].n, 0);
+});

@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
+    "h3-js": "npm:h3-js@4.5.0",
+    "@garmin/fitsdk": "npm:@garmin/fitsdk@21",
+    "fflate": "npm:fflate@0.8"
+  }
+}

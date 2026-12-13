@@ -1,0 +1,17 @@
+{
+  "name": "loop-engine-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "NODE_PATH=./node_modules tsx --test capture.test.ts sql.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@garmin/fitsdk": "^21.223.0",
+    "@types/node": "^26.6.12",
+    "fflate": "^0.8.4",
+    "h3-js": "^4.5.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,1 +1,100 @@
-# loop
+# LOOP — cycling territory game
+
+Ride a closed loop and every hexagon inside it becomes yours for the day. Loop around a rival's
+ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
+season. Clubs get an invite link and their own leaderboard. Points only — no money.
+
+Runs in the phone's browser (no app store). Rides are recorded live with the phone's GPS, or
+imported from Strava / Garmin Connect files (.gpx, .tcx, .fit, Garmin .zip).
+
+```
+mobile/                 Expo app (React Native + web). Deployed to Vercel as the website.
+supabase/migrations/    Database: tables, permissions, leaderboards, clubs, daily points job
+supabase/functions/     `ride` server function: live rides, file imports, feedback → GitHub issues
+supabase/tests/         Capture engine, file formats and database permission tests
+tools/browser-check/    Headless-Chrome screen checks against a fake backend
+.github/workflows/      CI on every PR; one-click server-function deploy
+LOOP_LOG.md, ROADMAP.md, LOOP_PLAYBOOK.md   Working files of the scheduled build loop
+```
+
+## Launch setup (about 45 minutes, once)
+
+Everything here happens in your own accounts. Keep passwords and tokens out of chats and out of the repo.
+
+### 1. Supabase (database + sign-in)
+
+1. Create a project at supabase.com with the default settings.
+2. **SQL Editor** → paste all of `supabase/migrations/20261212000000_init.sql` → **Run**. It should finish with no errors.
+3. **Email sender** (required: Supabase's built-in sender only sends 2 emails an hour, and only to your own team):
+   - In your Google account turn on 2-Step Verification, then create an **App password** called LOOP.
+   - Supabase → **Authentication → Emails → SMTP Settings** → enable custom SMTP:
+     host `smtp.gmail.com`, port `587`, username = your Gmail address, password = the app password,
+     sender email = your Gmail address, sender name `LOOP`. Save.
+   - **Authentication → Rate Limits** → emails per hour: `100`.
+4. **Sign-in code in the email**: **Authentication → Emails → Templates**. In both **Confirm signup** and
+   **Magic link**, make the body include the code, e.g.
+   `<h2>Your LOOP code</h2><p style="font-size:28px"><b>{{ .Token }}</b></p><p>Expires in 1 hour.</p>`
+   The app signs in with this 6-digit code.
+5. **Project Settings → API keys**: copy the **Project URL** and the **publishable key** (`sb_publishable_…`). These two are safe to use in the website.
+
+### 2. Server function (one click from GitHub)
+
+1. Supabase → your avatar → **Account → Access Tokens** → generate a token named `github-deploy`.
+2. GitHub → this repo → **Settings → Secrets and variables → Actions** → add:
+   - `SUPABASE_ACCESS_TOKEN` = that token
+   - `SUPABASE_PROJECT_REF` = the id in your project URL (`https://<this part>.supabase.co`)
+3. GitHub → **Actions → Deploy server function → Run workflow**. It goes green in about a minute.
+   From then on it redeploys automatically whenever function code is merged to `main`.
+
+### 3. Website (Vercel)
+
+1. vercel.com → **Add New → Project** → import `loop`.
+2. **Root Directory: `mobile`** (the rest is read from `mobile/vercel.json`).
+3. **Environment Variables**: `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from step 1.5.
+4. **Deploy.** Every merge to `main` redeploys the site automatically.
+5. Back in Supabase → **Authentication → URL Configuration** → Site URL = your Vercel address.
+
+### 4. Rider feedback → GitHub issues (for the build loop)
+
+1. GitHub → **Settings → Developer settings → Fine-grained tokens** → new token, repository access:
+   only `loop`, permissions: **Issues: Read and write**.
+2. Supabase → **Edge Functions → Secrets**: `GITHUB_TOKEN` = that token, `GITHUB_REPO` = `owner/loop`.
+
+Feedback is stored in the database either way; with these secrets each message also becomes an issue labelled
+`rider-feedback`, which the build loop reads (as untrusted text) to decide what to improve.
+
+### 5. Check it on your phone
+
+Open the Vercel address → **Get started** → sign in with the emailed code → pick a name → allow location →
+**Profile → Start a club** → **Invite riders** and send the link to your club chat. Ride a loop (≥400 m, back
+to your start) and the inside fills with your colour.
+
+## Game rules
+
+| Rule | Value | Code |
+|---|---|---|
+| Hexagon | ~130 m across (H3 res 10) | `RULES` in `supabase/functions/_shared/capture.ts` |
+| Close a loop | back within 35 m of an earlier point after ≥400 m | `closeDistM`, `minLoopLenM` |
+| Loop size | 0.01–3 km² | `minAreaKm2`, `maxAreaKm2` |
+| Anti-cheat | GPS worse than 30 m ignored; >60 km/h cuts the trail; mock GPS rejected (native) | `maxAccuracyM`, `maxSpeedMps` |
+| Round | 00:00–24:00 UTC | `today_utc()` |
+| Points | top 10: 100, 80, 65, 50, 40, 30, 25, 20, 15, 10 | `close_round()`, club season, `POINTS` in the app |
+| Imports | today's round only, each file once | `importRide()` in `supabase/functions/ride/index.ts` |
+
+## Development
+
+```bash
+cd mobile && npm install && cp .env.example .env   # fill in the two Supabase values
+npm run web                                        # website on http://localhost:8081
+npx tsc --noEmit && npx expo lint                  # checks
+cd ../supabase/tests && npm install && npm test    # engine, file formats, database permissions
+```
+
+## Known limits
+
+- Browser recording works only with the page open and the screen on. If the browser refuses to keep the
+  screen awake, the ride screen says so; riders can set Auto-Lock to Never.
+- Imported files are easy to fake — fine for points, not for prizes.
+- One global round in UTC.
+- Automatic Strava / Garmin sync needs their developer approval (Strava: over 10 athletes needs review and
+  limits showing one rider's data to others; Garmin: business application). Manual file import works today.

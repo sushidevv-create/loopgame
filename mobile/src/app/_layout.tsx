@@ -1,0 +1,109 @@
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
+import { useFonts } from 'expo-font';
+import { router, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Body, Button, Display } from '../components/ui';
+import { joinClub } from '../lib/api';
+import { AuthProvider, useAuth } from '../lib/auth';
+import { notify } from '../lib/dialog';
+import { clearPendingInvite, getPendingInvite } from '../lib/invite';
+import { isConfigured, supabase } from '../lib/supabase';
+import { C } from '../lib/theme';
+
+function NotConfigured() {
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
+      <Display style={{ fontSize: 24 }}>Almost there</Display>
+      <Body style={{ color: C.textSoft }}>
+        The app isn’t connected to your backend yet. Copy .env.example to .env, paste your Supabase URL and
+        publishable key, then restart.
+      </Body>
+    </View>
+  );
+}
+
+/** Joins a club from an invite link opened before sign-in, once the rider is set up. */
+function usePendingInvite(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    (async () => {
+      const code = await getPendingInvite();
+      if (!code) return;
+      await clearPendingInvite();
+      try {
+        const club = await joinClub(code);
+        notify(`Welcome to ${club.name}`, 'You’re on the club leaderboard now. Ride a loop to get on the board.');
+        router.navigate('/leaderboard');
+      } catch (e) {
+        notify('Couldn’t join the club', e instanceof Error ? e.message : String(e));
+      }
+    })();
+  }, [ready]);
+}
+
+function Root() {
+  const { session, profile, loading, error, refreshProfile } = useAuth();
+  const signedIn = !!session;
+  const onboarded = !!profile?.onboarded;
+  usePendingInvite(signedIn && onboarded);
+
+  if (!isConfigured) return <NotConfigured />;
+  if (loading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center' }}>
+        <ActivityIndicator color={C.accent} />
+      </View>
+    );
+  }
+  if (signedIn && error) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
+        <Display style={{ fontSize: 22 }}>Can’t reach LOOP</Display>
+        <Body style={{ color: C.textSoft }}>{error}</Body>
+        <Button label="Try again" onPress={refreshProfile} />
+        <Button label="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+      </View>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+      <Stack.Protected guard={signedIn && onboarded} redirectTo={signedIn ? 'onboarding' : 'welcome'}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="ride" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !onboarded} redirectTo={signedIn ? '(tabs)' : 'welcome'}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn} redirectTo={onboarded ? '(tabs)' : 'onboarding'}>
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="login" />
+      </Stack.Protected>
+      <Stack.Screen name="join/[code]" />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    SpaceGrotesk_500Medium,
+    SpaceGrotesk_700Bold,
+  });
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <StatusBar style="light" />
+        <Root />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
