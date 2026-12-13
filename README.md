@@ -1,6 +1,8 @@
-# LOOP — cycling territory game
+# LOOP — territory game for cycling, running and walking
 
-Ride a closed loop and every hexagon inside it becomes yours for the day. Loop around a rival's
+Ride, run or walk a closed loop and every hexagon inside it becomes yours for the day.
+**Bike** and **On foot** (running and walking) are two separate games in one app, each with its own
+map, leaderboards, season points and club boards. Loop around a rival's
 ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
 season. Clubs get an invite link and their own leaderboard. Points only — no money.
 
@@ -88,10 +90,11 @@ to your start) and the inside fills with your colour.
 | Hexagon | ~130 m across (H3 res 10) | `RULES` in `supabase/functions/_shared/capture.ts` |
 | Close a loop | back within 35 m of an earlier point after ≥400 m | `closeDistM`, `minLoopLenM` |
 | Loop size | 0.01–3 km² | `minAreaKm2`, `maxAreaKm2` |
-| Anti-cheat | GPS worse than 30 m ignored; >60 km/h cuts the trail; mock GPS rejected (native) | `maxAccuracyM`, `maxSpeedMps` |
+| Two games | `bike` and `foot` never share territory or boards | `sport` column; `Sport` in `capture.ts` |
+| Anti-cheat | GPS worse than 30 m ignored; faster than 60 km/h (bike) or 20 km/h (foot) cuts the trail; mock GPS rejected (native) | `maxAccuracyM`, `MAX_SPEED_MPS` |
 | Round | 00:00–24:00 UTC | `today_utc()` |
 | Points | top 10: 100, 80, 65, 50, 40, 30, 25, 20, 15, 10 | `close_round()`, club season, `POINTS` in the app |
-| Imports | today's round only, each file once | `importRide()` in `supabase/functions/ride/index.ts` |
+| Imports | today's round only, each file once; the file's own activity type picks the map | `importRide()` in `supabase/functions/ride/index.ts`, `sportFromLabel()` |
 
 ## Development
 

@@ -13,6 +13,7 @@ import { describeEvent, finishRide, sendPoints, startRide, type UploadPoint } fr
 import { useUserId } from '../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
 import { simulateRide } from '../lib/demo/sim';
+import { isSport, SPORT_LABEL, SPORT_MAX_KMH, SPORT_VERB, useSport } from '../lib/sport';
 import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
@@ -32,13 +33,16 @@ function leaveRide() {
   else router.back();
 }
 const MAX_ACC_M = 30;
-const MAX_SPEED_MPS = 60 / 3.6;
 
 export default function RideScreen() {
   const awake = useScreenAwake();
   const me = useUserId();
   const map = useRef<GameMapHandle>(null);
-  const params = useLocalSearchParams<{ sim?: string; lat?: string; lng?: string }>();
+  const params = useLocalSearchParams<{ sport?: string; sim?: string; lat?: string; lng?: string }>();
+  const chosen = useSport().sport;
+  // Bike or on foot: which map this ride counts on (fixed for the whole ride).
+  const [sport] = useState(() => (isSport(params.sport) ? params.sport : chosen));
+  const maxSpeedMps = SPORT_MAX_KMH[sport] / 3.6;
   // Demo loop: the ride is simulated, starting where the map was.
   const simulated = DEMO && params.sim === '1';
   const simStart = useRef({
@@ -76,7 +80,7 @@ export default function RideScreen() {
     followRef.current = follow;
   }, [follow]);
 
-  const { visible } = useHexes(region);
+  const { visible } = useHexes(region, sport);
 
   const showToast = useCallback((t: Omit<ToastMsg, 'id'>) => {
     const id = Date.now();
@@ -98,7 +102,7 @@ export default function RideScreen() {
         return;
       }
       try {
-        const { rideId } = await startRide();
+        const { rideId } = await startRide(sport);
         setRideId(rideId);
         runningSince.current = Date.now();
         setPhase('riding');
@@ -107,7 +111,7 @@ export default function RideScreen() {
         setPhase('error');
       }
     })();
-  }, [simulated]);
+  }, [simulated, sport]);
 
   // ---- GPS ---------------------------------------------------------------
   const onFix = useCallback((f: Fix) => {
@@ -129,20 +133,20 @@ export default function RideScreen() {
     if (prev) {
       const d = distM(prev.p, p);
       const dt = (f.t - prev.t) / 1000;
-      if (dt > 0 && d / dt <= MAX_SPEED_MPS && d >= 2) setDistance((x) => x + d);
+      if (dt > 0 && d / dt <= maxSpeedMps && d >= 2) setDistance((x) => x + d);
       const v = f.speed != null && f.speed >= 0 ? f.speed : dt > 0 ? d / dt : 0;
       setSpeedKmh(Math.min(99, v * 3.6));
     }
     lastGood.current = { p, t: f.t };
     setTrail((tr) => (tr.length > 5000 ? [...tr.slice(-4000), p] : [...tr, p]));
     if (followRef.current && !firstFix.current) map.current?.centerOn(p);
-  }, []);
+  }, [maxSpeedMps]);
 
   useEffect(() => {
     if (phase !== 'riding') return;
     if (simulated) {
-      const target = async (p: { lat: number; lng: number }) => (await import('../lib/demo/backend')).nearestRivalHex(p);
-      return simulateRide(simStart.current, onFix, target);
+      const target = async (p: { lat: number; lng: number }) => (await import('../lib/demo/backend')).nearestRivalHex(p, sport);
+      return simulateRide(simStart.current, sport, onFix, target);
     }
     return watchPosition(onFix, (message, fatal) => {
       if (fatal) {
@@ -150,7 +154,7 @@ export default function RideScreen() {
         setPhase('error');
       } else setWeakGps(true);
     });
-  }, [phase, onFix, simulated]);
+  }, [phase, onFix, simulated, sport]);
 
   // ---- timer -------------------------------------------------------------
   useEffect(() => {
@@ -225,8 +229,8 @@ export default function RideScreen() {
 
   const confirmFinish = useCallback(async () => {
     if (!rideId) return leaveRide();
-    if (await confirm('Finish ride?', 'Your captured hexes stay on the map until midnight UTC.', 'Finish', true)) finish();
-  }, [rideId, finish]);
+    if (await confirm(`${SPORT_VERB[sport].finish}?`, 'Your captured hexes stay on the map until midnight UTC.', 'Finish', true)) finish();
+  }, [rideId, finish, sport]);
 
   // Android back button
   useEffect(() => {
@@ -303,12 +307,12 @@ export default function RideScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
               <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
               <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]}>
-                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? 'Demo loop · riding for you' : 'Recording'}
+                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo loop · ${SPORT_LABEL[sport]}` : `Recording · ${SPORT_LABEL[sport]}`}
               </Text>
               {offline ? <Muted style={{ color: '#FF8A4C' }}>· offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>· weak GPS</Muted> : null}
             </View>
             <Body style={{ fontSize: 13, color: C.textSoft }}>
-              This ride <Text style={{ fontFamily: F.display, color: C.accent }}>+{hexes} hexes</Text>
+              {sport === 'bike' ? 'This ride' : 'So far'} <Text style={{ fontFamily: F.display, color: C.accent }}>+{hexes} hexes</Text>
             </Body>
           </View>
           <View style={st.statsGrid}>
@@ -365,10 +369,10 @@ export default function RideScreen() {
             </>
           ) : (
             <View style={{ gap: 4 }}>
-              <Display style={{ fontSize: 18 }}>{simulated ? 'Watch the demo loop' : 'Ride a loop'}</Display>
+              <Display style={{ fontSize: 18 }}>{simulated ? 'Watch the demo loop' : sport === 'bike' ? 'Ride a loop' : 'Run or walk a loop'}</Display>
               <Muted style={{ fontSize: 13, color: C.textSoft }}>
                 {simulated
-                  ? 'A pretend ride at 8× speed. When it comes back to where it started, everything inside turns your colour.'
+                  ? `A pretend ${sport === 'bike' ? 'ride' : 'run'} at 8× speed. When it comes back to where it started, everything inside turns your colour.`
                   : `Come back to a point you’ve passed (after ${GAME.minLoopLenM} m+) to capture everything inside.`}
               </Muted>
             </View>
@@ -381,7 +385,7 @@ export default function RideScreen() {
               disabled={phase !== 'riding' && phase !== 'paused'}
               style={{ flex: 1, height: 54 }}
             />
-            <Button label="Finish ride" onPress={confirmFinish} busy={phase === 'finishing'} disabled={phase === 'starting'} style={{ flex: 1, height: 54 }} />
+            <Button label={SPORT_VERB[sport].finish} onPress={confirmFinish} busy={phase === 'finishing'} disabled={phase === 'starting'} style={{ flex: 1, height: 54 }} />
           </View>
         </View>
       </View>
@@ -393,9 +397,9 @@ export default function RideScreen() {
             <Display style={{ fontSize: 40, color: C.accent }}>+{celebrate} hexes</Display>
             <Display style={{ fontSize: 22, textAlign: 'center' }}>Your first territory!</Display>
             <Body style={{ color: C.textSoft, textAlign: 'center' }}>
-              It’s yours until midnight UTC — or until someone loops around it. Keep riding to grow it.
+              It’s yours until midnight UTC — or until someone loops around it. Keep going to grow it.
             </Body>
-            <Button label="Keep riding" onPress={() => setCelebrate(null)} style={{ alignSelf: 'stretch' }} />
+            <Button label="Keep going" onPress={() => setCelebrate(null)} style={{ alignSelf: 'stretch' }} />
           </View>
         </View>
       ) : null}

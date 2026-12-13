@@ -43,6 +43,14 @@ export const BikeIcon = ({ size = 24, color = '#fff', strokeWidth = 2 }: P) => (
   </Svg>
 );
 
+/** A runner: the on-foot game (running and walking). */
+export const FootIcon = ({ size = 24, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={15} cy={4} r={2} />
+    <Path d="M13.5 7.5 11 13M8 10l4-2 4 3M11 13l3 3-1 5M11 13l-3 4H5" />
+  </Svg>
+);
+
 export const ClockIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
   <Svg {...base(size, color, strokeWidth)}>
     <Circle cx={12} cy={13} r={8} />

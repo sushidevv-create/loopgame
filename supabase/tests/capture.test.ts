@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellToLatLng, latLngToCell } from "h3-js";
 import { analyzeTrail, cellGeometry, cellsForLoop, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
-import { parseGpx, parseTcx, readTrack, thin } from "../functions/_shared/tracks.ts";
+import { parseGpx, parseTcx, readTrack, readTrackWithSport, sportFromLabel, thin } from "../functions/_shared/tracks.ts";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { gzipSync, zipSync } from "fflate";
 import { at, rect, ride, square } from "./simulate.ts";
@@ -191,4 +191,36 @@ test("bad or unsupported files give a clear error", () => {
   assert.throws(() => readTrack({ name: "notes.txt", text: "hello" }), /Unsupported file/);
   assert.throws(() => readTrack({ name: "broken.fit", base64: toB64(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])) }), /couldn’t be read/);
   assert.throws(() => readTrack({ name: "empty.zip", base64: toB64(zipSync({ "a.txt": new Uint8Array([1]) })) }), /no .fit/);
+});
+
+test("on foot: a running loop captures, but bike speed on the foot map does not", () => {
+  const run = ride(square(400), { speed: 3.3 }); // ~12 km/h
+  assert.equal(analyzeTrail(run, "foot").loops.filter((l) => l.status === "captured").length, 1);
+  const bike = ride(square(600), { speed: 8 }); // ~29 km/h: too fast for the foot map
+  assert.equal(analyzeTrail(bike, "foot").loops.filter((l) => l.status === "captured").length, 0);
+  assert.equal(analyzeTrail(bike, "bike").loops.filter((l) => l.status === "captured").length, 1);
+});
+
+test("the sport is read from Strava / Garmin activity labels", () => {
+  for (const v of ["cycling", "Biking", "road_biking", "Ride", "1", "e_biking", "mountain_biking"]) assert.equal(sportFromLabel(v), "bike", v);
+  for (const v of ["running", "Running", "trail_running", "walking", "hiking", "Run", "9", "10"]) assert.equal(sportFromLabel(v), "foot", v);
+  for (const v of ["", "Other", "swimming", undefined]) assert.equal(sportFromLabel(v), null, String(v));
+});
+
+test("files carry their sport: GPX <type>, TCX Sport, FIT session", () => {
+  const pts = loopPts();
+  const gpx = (type: string) =>
+    `<gpx><trk><name>Run</name><type>${type}</type><trkseg>${pts.map((p) => `<trkpt lat="${p.lat}" lon="${p.lng}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+  assert.equal(readTrackWithSport({ name: "a.gpx", text: gpx("running") }).sport, "foot");
+  assert.equal(readTrackWithSport({ name: "a.gpx", text: gpx("cycling") }).sport, "bike");
+  assert.equal(readTrackWithSport({ name: "a.gpx", text: gpx("").replace("<type></type>", "") }).sport, null);
+  assert.equal(readTrackWithSport({ name: "a.tcx", text: makeTcx(pts) }).sport, "bike");
+  assert.equal(readTrackWithSport({ name: "a.tcx", text: makeTcx(pts).replace('Sport="Biking"', 'Sport="Running"') }).sport, "foot");
+  const enc = new Encoder();
+  enc.onMesg(Profile.MesgNum.FILE_ID, { manufacturer: "development", product: 0, timeCreated: new Date(pts[0].t), type: "activity" });
+  const semi = 2 ** 31 / 180;
+  for (const p of pts) enc.onMesg(Profile.MesgNum.RECORD, { timestamp: new Date(p.t), positionLat: Math.round(p.lat * semi), positionLong: Math.round(p.lng * semi) });
+  enc.onMesg(Profile.MesgNum.SESSION, { timestamp: new Date(pts[pts.length - 1].t), sport: "walking" });
+  assert.equal(readTrackWithSport({ name: "walk.fit", base64: toB64(enc.close() as Uint8Array) }).sport, "foot");
+  assert.equal(readTrackWithSport({ name: "ride.fit", base64: toB64(makeFit(pts)) }).sport, null);
 });

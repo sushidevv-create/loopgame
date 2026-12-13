@@ -26,8 +26,12 @@ errors, outside = [], []
 
 def shot(page, name, settle=1.5):
     time.sleep(settle)
-    page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
-    print("shot", name)
+    try:
+        # Software-rendered maps can be slow to settle; freeze animations and allow extra time.
+        page.screenshot(path=os.path.join(SHOTS, f"{name}.png"), animations="disabled", timeout=90000)
+        print("shot", name)
+    except Exception as e:
+        print("shot skipped (slow renderer):", name, str(e)[:80])
 
 
 def main():
@@ -69,7 +73,7 @@ def main():
 
         # 3. Demo loop until the first capture.
         page.get_by_role("button", name="Demo loop").click()
-        page.get_by_text("Demo loop · riding for you").wait_for(timeout=20000)
+        page.get_by_text("Demo loop · Bike").wait_for(timeout=20000)
         try:
             page.get_by_text("Your first territory").wait_for(timeout=120000)
         except Exception:
@@ -77,7 +81,7 @@ def main():
             print(page.locator("body").inner_text()[:600])
             raise
         shot(page, "demo-3-first-capture", settle=0.5)
-        page.get_by_role("button", name="Keep riding").click()
+        page.get_by_role("button", name="Keep going").click()
         time.sleep(25)
         shot(page, "demo-4-riding", settle=0.5)
         hexes = page.get_by_text(re.compile(r"\+\d+ hexes")).first.inner_text()
@@ -87,12 +91,29 @@ def main():
         time.sleep(8)
         shot(page, "demo-5-map-after", settle=1)
 
-        # 4. Leaderboards.
+        # 3b. The on-foot game: its own empty map and board.
+        page.locator("[role=tab][aria-label=\"On foot map\"]:visible").first.click()
+        time.sleep(6)
+        shot(page, "demo-5b-foot-map", settle=1)
+        page.get_by_role("button", name="Demo loop").click()
+        page.get_by_text("Demo loop · On foot").wait_for(timeout=20000)
+        page.get_by_text(re.compile(r"Loop closed")).first.wait_for(timeout=150000)
+        shot(page, "demo-5c-foot-loop", settle=0.5)
+        page.get_by_role("button", name="Finish").click()
+        page.get_by_role("button", name="Demo loop").wait_for(timeout=20000)
+        time.sleep(4)
+        foot_card = page.get_by_text(re.compile(r"Today · On foot")).first.inner_text()
+        print("foot card:", foot_card)
+
+        # 4. Leaderboards (on foot, then bike).
         page.get_by_text("Leaders").last.click()
         time.sleep(3)
         shot(page, "demo-6-leaders-today")
         page.get_by_text("Season").click()
         shot(page, "demo-7-leaders-season")
+        page.get_by_role("tab", name="Bike map").last.click()
+        time.sleep(3)
+        shot(page, "demo-7b-leaders-season-bike")
 
         # 5. Profile: club + reset button present.
         page.get_by_role("tab", name=re.compile("Profile")).click() if page.get_by_role("tab", name=re.compile("Profile")).count() else page.get_by_text("Profile", exact=True).last.click(force=True)

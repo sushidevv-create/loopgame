@@ -14,7 +14,9 @@ import {
   type LeaderRow,
   type SeasonRow,
 } from '../../lib/api';
+import { SportSwitch } from '../../components/SportSwitch';
 import { useUserId } from '../../lib/auth';
+import { useSport } from '../../lib/sport';
 import { currentPosition } from '../../lib/location';
 import { C, F } from '../../lib/theme';
 
@@ -25,6 +27,7 @@ type Row = { key: string; rank: number; name: string; color: string; sub: string
 
 export default function Leaderboard() {
   const me = useUserId();
+  const { sport } = useSport();
   const countdown = useRoundCountdown();
   const [period, setPeriod] = useState<Period>('today');
   const [clubs, setClubs] = useState<Club[]>([]);
@@ -81,13 +84,13 @@ export default function Leaderboard() {
       }
 
       if (s !== 'near' && s !== 'global') {
-        const data = period === 'today' ? toTodayRows(await getClubToday(s), false) : toSeasonRows(await getClubSeason(s));
+        const data = period === 'today' ? toTodayRows(await getClubToday(s, sport), false) : toSeasonRows(await getClubSeason(s, sport));
         setRiders(data.length);
         setRows(data);
         return;
       }
       if (period === 'season') {
-        const data = await getSeasonLeaderboard();
+        const data = await getSeasonLeaderboard(sport);
         setRiders(data.length);
         setRows(toSeasonRows(data));
         return;
@@ -102,7 +105,7 @@ export default function Leaderboard() {
         }
         near = { lat: fix.lat, lng: fix.lng };
       }
-      const data = await getTodayLeaderboard(near);
+      const data = await getTodayLeaderboard(near, sport);
       setRiders(data[0]?.riders ?? 0);
       setRows(toTodayRows(data, s === 'global'));
     } catch (e) {
@@ -110,7 +113,7 @@ export default function Leaderboard() {
     } finally {
       setLoading(false);
     }
-  }, [period, scope, toTodayRows, toSeasonRows]);
+  }, [period, scope, sport, toTodayRows, toSeasonRows]);
 
   useFocusEffect(
     useCallback(() => {
@@ -129,6 +132,7 @@ export default function Leaderboard() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={st.header}>
         <Display style={{ fontSize: 28, letterSpacing: -0.5 }}>Leaderboard</Display>
+        <SportSwitch />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {scopes.map((s) => {

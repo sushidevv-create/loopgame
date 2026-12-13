@@ -128,9 +128,9 @@ class Backend:
             out = self.profile if "vnd.pgrst.object" in accept else [self.profile]
         elif p.startswith("/rest/v1/rides"):
             out = [{"id": "r1", "started_at": "2026-12-13T09:00:00Z", "ended_at": "2026-12-13T09:52:10Z", "distance_m": 18400,
-                    "hexes_captured": 86, "loops_closed": 2, "source": "live", "status": "finished"},
+                    "hexes_captured": 86, "loops_closed": 2, "source": "live", "status": "finished", "sport": "bike"},
                    {"id": "r2", "started_at": "2026-12-10T17:00:00Z", "ended_at": "2026-12-10T18:24:00Z", "distance_m": 32100,
-                    "hexes_captured": 140, "loops_closed": 4, "source": "import", "status": "finished"}]
+                    "hexes_captured": 140, "loops_closed": 4, "source": "import", "status": "finished", "sport": "foot"}]
         elif p == "/functions/v1/ride":
             a = body.get("action")
             self.calls.append(("ACTION", a))
@@ -187,8 +187,11 @@ def shot(page, name, wait_text=None, settle=1.5):
     if wait_text:
         page.get_by_text(wait_text, exact=False).first.wait_for(timeout=20000)
     time.sleep(settle)
-    page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
-    print("shot", name)
+    try:
+        page.screenshot(path=os.path.join(SHOTS, f"{name}.png"), animations="disabled", timeout=90000)
+        print("shot", name)
+    except Exception as e:
+        print("shot skipped (slow renderer):", name, str(e)[:80])
 
 
 def main():
@@ -258,7 +261,7 @@ def main():
             page.get_by_text("Next").click()
             shot(page, "07-onb-score", "Hold it till midnight")
             page.get_by_text("Next").click()
-            shot(page, "08-onb-setup", "Before you ride")
+            shot(page, "08-onb-setup", "Before you start")
             page.get_by_text("Next").click()
             shot(page, "09-onb-location", "Allow location")
             page.get_by_role("button", name="Allow location").click()
@@ -314,7 +317,7 @@ def main():
             page.get_by_text("Start ride").wait_for(timeout=20000)
             time.sleep(2)
             page.get_by_text("Start ride").click()
-            page.get_by_text("Recording", exact=True).wait_for(timeout=20000)
+            page.get_by_text("Recording · Bike", exact=True).wait_for(timeout=20000)
             # ride a small loop: ~15 m steps every 1.2 s
             import math
             lat0, lng0 = CENTER["latitude"] - 0.0012, CENTER["longitude"] - 0.002
@@ -326,7 +329,7 @@ def main():
             shot(page, "17-ride", "Close your loop", settle=1)
             page.get_by_text("Your first territory").wait_for(timeout=20000)
             shot(page, "18-ride-celebration", None, settle=1)
-            page.get_by_role("button", name="Keep riding").click()
+            page.get_by_role("button", name="Keep going").click()
             page.on("requestfailed", lambda r: print("   reqfailed", r.url[:80], r.failure))
             page.on("request", lambda r: print("   req", r.method, r.url[-40:], (r.post_data or "")[:60]) if "functions" in r.url else None)
             page.on("console", lambda m: print("   console", m.type, m.text[:200]) if "WebSocket" not in m.text else None)

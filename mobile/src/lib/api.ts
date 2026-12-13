@@ -13,6 +13,7 @@ import type {
   RideFile,
   RideRow,
   SeasonRow,
+  Sport,
   UploadPoint,
 } from './api.types';
 import { DEMO } from './demo/flag';
@@ -34,37 +35,37 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 // Reads (database functions)
 // ---------------------------------------------------------------------------
 
-export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }): Promise<Hex[]> {
-  if (DEMO) return (await demo()).getHexes(b);
+export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }, sport: Sport): Promise<Hex[]> {
+  if (DEMO) return (await demo()).getHexes(b, sport);
   const rows = unwrap(
-    await supabase.rpc('get_hexes', { min_lat: b.minLat, min_lng: b.minLng, max_lat: b.maxLat, max_lng: b.maxLng }),
+    await supabase.rpc('get_hexes', { min_lat: b.minLat, min_lng: b.minLng, max_lat: b.maxLat, max_lng: b.maxLng, p_sport: sport }),
   ) as Hex[] | null;
   return rows ?? [];
 }
 
-export async function getTodayLeaderboard(near?: { lat: number; lng: number }): Promise<LeaderRow[]> {
-  if (DEMO) return (await demo()).getTodayLeaderboard(near);
-  const args = near ? { center_lat: near.lat, center_lng: near.lng, radius_km: 25 } : {};
+export async function getTodayLeaderboard(near: { lat: number; lng: number } | undefined, sport: Sport): Promise<LeaderRow[]> {
+  if (DEMO) return (await demo()).getTodayLeaderboard(near, sport);
+  const args = near ? { center_lat: near.lat, center_lng: near.lng, radius_km: 25, p_sport: sport } : { p_sport: sport };
   const rows = (unwrap(await supabase.rpc('get_today_leaderboard', args)) ?? []) as LeaderRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), hexes: num(r.hexes), points: num(r.points), riders: num(r.riders) }));
 }
 
-export async function getSeasonLeaderboard(): Promise<SeasonRow[]> {
-  if (DEMO) return (await demo()).getSeasonLeaderboard();
-  const rows = (unwrap(await supabase.rpc('get_season_leaderboard')) ?? []) as SeasonRow[];
+export async function getSeasonLeaderboard(sport: Sport): Promise<SeasonRow[]> {
+  if (DEMO) return (await demo()).getSeasonLeaderboard(sport);
+  const rows = (unwrap(await supabase.rpc('get_season_leaderboard', { p_sport: sport })) ?? []) as SeasonRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), points: num(r.points), days_in_top10: num(r.days_in_top10) }));
 }
 
-export async function getMyToday(): Promise<MyToday> {
-  if (DEMO) return (await demo()).getMyToday();
-  const rows = (unwrap(await supabase.rpc('get_my_today')) ?? []) as MyToday[];
+export async function getMyToday(sport: Sport): Promise<MyToday> {
+  if (DEMO) return (await demo()).getMyToday(sport);
+  const rows = (unwrap(await supabase.rpc('get_my_today', { p_sport: sport })) ?? []) as MyToday[];
   const r = rows[0];
   return { rank: r?.rank == null ? null : num(r.rank), hexes: num(r?.hexes), riders: num(r?.riders) };
 }
 
-export async function getMyStats(): Promise<MyStats> {
-  if (DEMO) return (await demo()).getMyStats();
-  const rows = (unwrap(await supabase.rpc('get_my_stats')) ?? []) as MyStats[];
+export async function getMyStats(sport: Sport): Promise<MyStats> {
+  if (DEMO) return (await demo()).getMyStats(sport);
+  const rows = (unwrap(await supabase.rpc('get_my_stats', { p_sport: sport })) ?? []) as MyStats[];
   const r = rows[0];
   return {
     season_points: num(r?.season_points),
@@ -95,7 +96,7 @@ export async function getRecentRides(userId: string): Promise<RideRow[]> {
   if (DEMO) return (await demo()).getRecentRides();
   const { data, error } = await supabase
     .from('rides')
-    .select('id, started_at, ended_at, distance_m, hexes_captured, loops_closed, source, status')
+    .select('id, started_at, ended_at, distance_m, hexes_captured, loops_closed, source, status, sport')
     .eq('user_id', userId)
     .order('started_at', { ascending: false })
     .limit(10);
@@ -140,15 +141,15 @@ export async function leaveClub(clubId: string) {
   unwrap(await supabase.rpc('leave_club', { p_club: clubId }));
 }
 
-export async function getClubToday(clubId: string): Promise<LeaderRow[]> {
-  if (DEMO) return (await demo()).getClubToday(clubId);
-  const rows = (unwrap(await supabase.rpc('get_club_today', { p_club: clubId })) ?? []) as LeaderRow[];
+export async function getClubToday(clubId: string, sport: Sport): Promise<LeaderRow[]> {
+  if (DEMO) return (await demo()).getClubToday(clubId, sport);
+  const rows = (unwrap(await supabase.rpc('get_club_today', { p_club: clubId, p_sport: sport })) ?? []) as LeaderRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), hexes: num(r.hexes), points: 0, riders: num(r.riders) }));
 }
 
-export async function getClubSeason(clubId: string): Promise<SeasonRow[]> {
-  if (DEMO) return (await demo()).getClubSeason(clubId);
-  const rows = (unwrap(await supabase.rpc('get_club_season', { p_club: clubId })) ?? []) as SeasonRow[];
+export async function getClubSeason(clubId: string, sport: Sport): Promise<SeasonRow[]> {
+  if (DEMO) return (await demo()).getClubSeason(clubId, sport);
+  const rows = (unwrap(await supabase.rpc('get_club_season', { p_club: clubId, p_sport: sport })) ?? []) as SeasonRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), points: num(r.points), days_in_top10: num(r.days_in_top10) }));
 }
 
@@ -173,12 +174,13 @@ async function rideCall<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export const startRide = async () => (DEMO ? (await demo()).startRide() : rideCall<{ rideId: string }>({ action: 'start' }));
+export const startRide = async (sport: Sport) =>
+  DEMO ? (await demo()).startRide(sport) : rideCall<{ rideId: string }>({ action: 'start', sport });
 export const sendPoints = async (rideId: string, points: UploadPoint[]) =>
   DEMO ? (await demo()).sendPoints(rideId, points) : rideCall<PointsResponse>({ action: 'points', rideId, points });
 export const finishRide = async (rideId: string) => (DEMO ? (await demo()).finishRide(rideId) : rideCall<RideRow>({ action: 'finish', rideId }));
-export const importRide = async (file: RideFile) =>
-  DEMO ? (await demo()).importRide(file) : rideCall<ImportResponse>({ action: 'import', file });
+export const importRide = async (file: RideFile, sport: Sport) =>
+  DEMO ? (await demo()).importRide(file, sport) : rideCall<ImportResponse>({ action: 'import', file, sport });
 export const sendFeedback = async (message: string, context: FeedbackContext) =>
   DEMO ? (await demo()).sendFeedback(message, context) : rideCall<{ ok: boolean; filed: boolean }>({ action: 'feedback', message, context });
 

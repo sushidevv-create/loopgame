@@ -21,6 +21,9 @@ import {
 } from '../../lib/api';
 import { signOutOrReset, useAuth, useUserId } from '../../lib/auth';
 import { DEMO } from '../../lib/demo/flag';
+import { SPORT_LABEL, useSport } from '../../lib/sport';
+import { SportSwitch } from '../../components/SportSwitch';
+import { BikeIcon, FootIcon } from '../../components/Icons';
 import { confirm, notify } from '../../lib/dialog';
 import { copyInvite, inviteUrl, shareInvite } from '../../lib/invite';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
@@ -37,6 +40,7 @@ export default function ProfileScreen() {
   const [fbKind, setFbKind] = useState<'bug' | 'idea'>('idea');
   const [fbText, setFbText] = useState('');
   const [fbBusy, setFbBusy] = useState(false);
+  const { sport } = useSport();
   const [stats, setStats] = useState<MyStats | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -47,7 +51,7 @@ export default function ProfileScreen() {
     if (!me) return;
     setLoading(true);
     try {
-      const [p, s, r, c] = await Promise.all([getProfile(me), getMyStats(), getRecentRides(me), getMyClubs()]);
+      const [p, s, r, c] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me), getMyClubs()]);
       setProfile(p);
       setStats(s);
       setRides(r);
@@ -57,7 +61,7 @@ export default function ProfileScreen() {
     } finally {
       setLoading(false);
     }
-  }, [me]);
+  }, [me, sport]);
 
   useFocusEffect(
     useCallback(() => {
@@ -210,10 +214,11 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <SportSwitch />
         <View style={st.grid}>
           <StatCard label="Season points" value={String(stats?.season_points ?? 0)} color={color} />
           <StatCard label="Season rank" value={stats?.season_rank ? `#${stats.season_rank}` : '—'} />
-          <StatCard label="Distance this season" value={km(stats?.season_distance_m ?? 0)} unit=" km" />
+          <StatCard label={`${SPORT_LABEL[sport]} distance this season`} value={km(stats?.season_distance_m ?? 0)} unit=" km" />
           <StatCard label="Hexes captured" value={String(stats?.season_hexes ?? 0)} />
         </View>
 
@@ -297,12 +302,13 @@ export default function ProfileScreen() {
         </View>
 
         <View style={{ gap: 8 }}>
-          <Body style={st.sectionTitle}>Recent rides</Body>
-          {rides.length === 0 ? <Muted>No rides yet. Start one from the map.</Muted> : null}
+          <Body style={st.sectionTitle}>Recent activity</Body>
+          {rides.length === 0 ? <Muted>Nothing yet. Start from the map.</Muted> : null}
           {rides.map((r) => {
             const ms = r.ended_at ? new Date(r.ended_at).getTime() - new Date(r.started_at).getTime() : 0;
             return (
               <View key={r.id} style={st.ride}>
+                {r.sport === 'foot' ? <FootIcon size={20} color={C.textSoft} /> : <BikeIcon size={20} color={C.textSoft} />}
                 <View style={{ flex: 1 }}>
                   <Body style={{ fontFamily: F.bodySemi, fontSize: 15 }}>
                     {rideDateLabel(r.started_at)} · {km(r.distance_m)} km

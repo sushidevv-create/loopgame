@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getHexes, type Hex } from '../lib/api';
+import { getHexes, type Hex, type Sport } from '../lib/api';
 import { todayUtc } from '../lib/geo';
 import type { MapRegion as Region } from '../lib/types';
 import { DEMO, onDemoChange } from '../lib/demo/flag';
 import { supabase } from '../lib/supabase';
 
-type OwnershipRow = { round_date: string; h3: string; owner: string; boundary: [number, number][] };
+type OwnershipRow = { round_date: string; sport?: Sport; h3: string; owner: string; boundary: [number, number][] };
+type Held = Hex & { sport: Sport };
+/** Both games share one cache; each entry remembers its map. */
+const keyOf = (sport: Sport, h3: string) => `${sport}:${h3}`;
 
 const MAX_DRAWN = 1500;
 
@@ -16,11 +19,11 @@ function boundsOf(r: Region, pad = 0.25) {
 }
 
 /**
- * Today's hexagons for the visible map area, kept live with Supabase Realtime:
- * when anyone captures ground, it appears here within a second or two.
+ * Today's hexagons for the visible map area of one game (bike or on foot), kept live with
+ * Supabase Realtime: when anyone captures ground, it appears here within a second or two.
  */
-export function useHexes(region: Region | null) {
-  const [hexes, setHexes] = useState<Map<string, Hex>>(new Map());
+export function useHexes(region: Region | null, sport: Sport) {
+  const [hexes, setHexes] = useState<Map<string, Held>>(new Map());
   const colors = useRef<Map<string, string>>(new Map());
   const round = useRef(todayUtc());
 
@@ -41,17 +44,17 @@ export function useHexes(region: Region | null) {
       setHexes(new Map());
     }
     try {
-      const rows = await getHexes(boundsOf(region));
+      const rows = await getHexes(boundsOf(region), sport);
       rows.forEach((h) => colors.current.set(h.owner, h.color));
       setHexes((prev) => {
         const next = new Map(prev);
-        rows.forEach((h) => next.set(h.h3, h));
+        rows.forEach((h) => next.set(keyOf(sport, h.h3), { ...h, sport }));
         return next;
       });
     } catch {
       // offline: keep what we have
     }
-  }, [region]);
+  }, [region, sport]);
 
   // Fetch when the map stops moving (debounced).
   useEffect(() => {
@@ -78,10 +81,11 @@ export function useHexes(region: Region | null) {
         async (payload) => {
           const row = payload.new as OwnershipRow | undefined;
           if (!row?.h3 || row.round_date !== todayUtc()) return;
+          const rowSport = row.sport ?? 'bike';
           const color = await colorFor(row.owner);
           setHexes((prev) => {
             const next = new Map(prev);
-            next.set(row.h3, { h3: row.h3, owner: row.owner, color, boundary: row.boundary });
+            next.set(keyOf(rowSport, row.h3), { h3: row.h3, owner: row.owner, color, boundary: row.boundary, sport: rowSport });
             return next;
           });
         },
@@ -109,12 +113,13 @@ export function useHexes(region: Region | null) {
     const b = boundsOf(region, 0.1);
     const out: Hex[] = [];
     for (const h of hexes.values()) {
+      if (h.sport !== sport) continue;
       const [lat, lng] = h.boundary[0] ?? [0, 0];
       if (lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng) out.push(h);
       if (out.length >= MAX_DRAWN) break;
     }
     return out;
-  }, [hexes, region]);
+  }, [hexes, region, sport]);
 
   return { visible, refresh, recolor };
 }

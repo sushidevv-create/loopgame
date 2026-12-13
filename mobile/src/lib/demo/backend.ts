@@ -18,39 +18,52 @@ import type {
   RideFile,
   RideRow,
   SeasonRow,
+  Sport,
   UploadPoint,
 } from '../api.types';
 import { DEMO_ME, emitDemoChange } from './flag';
 
-const KEY = 'loop.demo.v1';
+const KEY = 'loop.demo.v2';
+const SPORTS: Sport[] = ['bike', 'foot'];
 const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
 const PALETTE = ['#C6F432', '#FF8A4C', '#5AA9FF', '#A78BFA', '#F472B6', '#2DD4BF', '#FACC15'];
-const RIVALS = [
-  { id: 'rival-1', username: 'mila_rides' },
-  { id: 'rival-2', username: 'kees.cycles' },
-  { id: 'rival-3', username: 'ana_spins' },
-  { id: 'rival-4', username: 'tom_vdb' },
-  { id: 'rival-5', username: 'lotte_loops' },
-  { id: 'rival-6', username: 'ravi.rolls' },
+const RIVALS: { id: string; username: string; sport: Sport }[] = [
+  { id: 'rival-1', username: 'mila_rides', sport: 'bike' },
+  { id: 'rival-2', username: 'kees.cycles', sport: 'bike' },
+  { id: 'rival-3', username: 'ana_spins', sport: 'bike' },
+  { id: 'rival-4', username: 'tom_vdb', sport: 'bike' },
+  { id: 'rival-5', username: 'lotte_loops', sport: 'bike' },
+  { id: 'rival-6', username: 'ravi.rolls', sport: 'bike' },
+  { id: 'rival-7', username: 'jess_runs', sport: 'foot' },
+  { id: 'rival-8', username: 'pieter.paces', sport: 'foot' },
+  { id: 'rival-9', username: 'noor_walks', sport: 'foot' },
+  { id: 'rival-10', username: 'sam_strides', sport: 'foot' },
+  { id: 'rival-11', username: 'yuki.jogs', sport: 'foot' },
 ];
+/** Loop sizes (radius in metres) and how far from you rivals roam, per game. */
+const SCALE: Record<Sport, { r: [number, number]; roam: number }> = {
+  bike: { r: [170, 380], roam: 2200 },
+  foot: { r: [90, 200], roam: 1200 },
+};
 const RIVAL_TICK_MS = 20_000;
 /** Rivals stop growing past this, so the map stays playable. */
-const RIVAL_MAX_HEXES = 260;
+const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 120 };
 
 type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][] };
 type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
 type DemoClub = { id: string; name: string; code: string; createdBy: string | null; members: { id: string; role: 'owner' | 'member'; at: number }[] };
-type Rider = { id: string; username: string; color: string };
+type Rider = { id: string; username: string; color: string; sport?: Sport };
+type PerSport<T> = Record<Sport, T>;
 
 type State = {
-  v: 1;
+  v: 2;
   me: Profile;
   rivals: Rider[];
   anchor: { lat: number; lng: number } | null;
   round: string;
-  hexes: Record<string, Owned>;
-  /** Hexes held by each rider at the end of each finished day. */
-  history: Record<string, Record<string, number>>;
+  hexes: PerSport<Record<string, Owned>>;
+  /** Hexes held by each rider at the end of each finished day, per game. */
+  history: PerSport<Record<string, Record<string, number>>>;
   rides: DemoRide[];
   clubs: DemoClub[];
   feedback: { message: string; context: FeedbackContext; at: string }[];
@@ -72,16 +85,18 @@ function fresh(): State {
   const me: Profile = { id: DEMO_ME, username: 'rider_' + Math.random().toString(36).slice(2, 8), color: PALETTE[0], onboarded: false };
   const rivals = RIVALS.map((r, i) => ({ ...r, color: PALETTE[(i + 1) % PALETTE.length] }));
   // A season so far: rivals' results on each earlier day this month.
-  const history: Record<string, Record<string, number>> = {};
+  const history: PerSport<Record<string, Record<string, number>>> = { bike: {}, foot: {} };
   const start = new Date(monthStart() + 'T00:00:00Z');
   for (let d = new Date(start); d.toISOString().slice(0, 10) < today(); d.setUTCDate(d.getUTCDate() + 1)) {
-    const day: Record<string, number> = {};
-    rivals.forEach((r) => {
-      if (Math.random() < 0.8) day[r.id] = Math.round(rand(8, 140));
-    });
-    history[d.toISOString().slice(0, 10)] = day;
+    for (const sport of SPORTS) {
+      const day: Record<string, number> = {};
+      rivals.forEach((r) => {
+        if (r.sport === sport && Math.random() < 0.8) day[r.id] = Math.round(sport === 'bike' ? rand(8, 140) : rand(4, 60));
+      });
+      history[sport][d.toISOString().slice(0, 10)] = day;
+    }
   }
-  return { v: 1, me, rivals, anchor: null, round: today(), hexes: {}, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
+  return { v: 2, me, rivals, anchor: null, round: today(), hexes: { bike: {}, foot: {} }, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
 }
 
 // ---------------------------------------------------------------------------
@@ -117,7 +132,7 @@ async function load(): Promise<State> {
       } catch {
         s = null;
       }
-      state = s?.v === 1 ? s : fresh();
+      state = s?.v === 2 ? s : fresh();
       rollDay(state);
       catchUp(state);
       save();
@@ -145,14 +160,16 @@ export async function resetDemo() {
 /** At midnight UTC the round closes: today's holdings go into the season, the map empties. */
 function rollDay(s: State): boolean {
   if (s.round === today()) return false;
-  const counts: Record<string, number> = {};
-  Object.values(s.hexes).forEach((h) => (counts[h.owner] = (counts[h.owner] ?? 0) + 1));
-  if (s.round >= monthStart()) s.history[s.round] = counts;
-  // Keep only this month's history.
-  Object.keys(s.history).forEach((d) => {
-    if (d < monthStart()) delete s.history[d];
-  });
-  s.hexes = {};
+  for (const sport of SPORTS) {
+    const counts: Record<string, number> = {};
+    Object.values(s.hexes[sport]).forEach((h) => (counts[h.owner] = (counts[h.owner] ?? 0) + 1));
+    if (s.round >= monthStart()) s.history[sport][s.round] = counts;
+    // Keep only this month's history.
+    Object.keys(s.history[sport]).forEach((d) => {
+      if (d < monthStart()) delete s.history[sport][d];
+    });
+  }
+  s.hexes = { bike: {}, foot: {} };
   s.round = today();
   s.rides.forEach((r) => {
     if (r.status === 'active') Object.assign(r, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
@@ -194,31 +211,37 @@ function offset(c: { lat: number; lng: number }, maxM: number) {
   return { lat: c.lat + (Math.sin(a) * d) / M_PER_DEG, lng: c.lng + (Math.cos(a) * d) / (M_PER_DEG * cos) };
 }
 
-/** Gives `owner` every hexagon of a loop. Returns how many were new to them and whom they came from. */
-function take(s: State, owner: string, ring: Pt[]) {
+/** Gives `owner` every hexagon of a loop on one game's map. Returns how many were new to them and whom they came from. */
+function take(s: State, sport: Sport, owner: string, ring: Pt[]) {
+  const map = s.hexes[sport];
   let gained = 0;
   const from = new Map<string, number>();
   for (const c of cellsForLoop(ring)) {
-    const prev = s.hexes[c]?.owner;
+    const prev = map[c]?.owner;
     if (prev === owner) continue;
     gained++;
     if (prev) from.set(prev, (from.get(prev) ?? 0) + 1);
     const g = cellGeometry(c);
-    s.hexes[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary };
+    map[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary };
   }
   return { gained, from };
 }
 
-function holdings(s: State) {
+function holdings(s: State, sport: Sport) {
   const counts = new Map<string, number>();
-  Object.values(s.hexes).forEach((h) => counts.set(h.owner, (counts.get(h.owner) ?? 0) + 1));
+  Object.values(s.hexes[sport]).forEach((h) => counts.set(h.owner, (counts.get(h.owner) ?? 0) + 1));
   return counts;
 }
 
+const rivalsOf = (s: State, sport: Sport) => s.rivals.filter((r) => (r.sport ?? 'bike') === sport);
+
 function seedRivals(s: State, at: { lat: number; lng: number }, loopsEach: number) {
-  s.rivals.forEach((r) => {
-    for (let i = 0; i < loopsEach; i++) take(s, r.id, ringAround(offset(at, 2200), rand(170, 380)));
-  });
+  for (const sport of SPORTS) {
+    const { r: [a, b], roam } = SCALE[sport];
+    rivalsOf(s, sport).forEach((r) => {
+      for (let i = 0; i < loopsEach; i++) take(s, sport, r.id, ringAround(offset(at, roam), rand(a, b)));
+    });
+  }
 }
 
 /** Moves the demo to where the player is, giving the rivals ground nearby. */
@@ -230,16 +253,18 @@ function setAnchor(s: State, at: { lat: number; lng: number }) {
   return true;
 }
 
-/** One rival rides a loop — sometimes right through your territory. */
+/** One rival rides (or runs) a loop — sometimes right through your territory. */
 function rivalMove(s: State): boolean {
-  if (!s.anchor) return false;
-  const counts = holdings(s);
-  const active = s.rivals.filter((r) => (counts.get(r.id) ?? 0) < RIVAL_MAX_HEXES);
-  if (!active.length || Math.random() < 0.35) return false;
+  if (!s.anchor || Math.random() < 0.3) return false;
+  const sport = pick(SPORTS);
+  const counts = holdings(s, sport);
+  const active = rivalsOf(s, sport).filter((r) => (counts.get(r.id) ?? 0) < RIVAL_MAX_HEXES[sport]);
+  if (!active.length) return false;
   const r = pick(active);
-  const mine = Object.values(s.hexes).filter((h) => h.owner === DEMO_ME);
-  const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), 250) : offset(s.anchor, 2400);
-  take(s, r.id, ringAround(centre, rand(160, 330)));
+  const { r: [a, b], roam } = SCALE[sport];
+  const mine = Object.values(s.hexes[sport]).filter((h) => h.owner === DEMO_ME);
+  const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), a) : offset(s.anchor, roam);
+  take(s, sport, r.id, ringAround(centre, rand(a, b)));
   return true;
 }
 
@@ -250,11 +275,11 @@ function rivalMove(s: State): boolean {
 const riders = (s: State): Rider[] => [{ id: s.me.id, username: s.me.username, color: s.me.color }, ...s.rivals];
 const riderOf = (s: State, id: string) => riders(s).find((r) => r.id === id);
 
-export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }): Promise<Hex[]> {
+export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }, sport: Sport): Promise<Hex[]> {
   const s = await load();
   if (b.maxLat - b.minLat < 0.25 && setAnchor(s, { lat: (b.minLat + b.maxLat) / 2, lng: (b.minLng + b.maxLng) / 2 })) changed();
   const out: Hex[] = [];
-  for (const [h3, h] of Object.entries(s.hexes)) {
+  for (const [h3, h] of Object.entries(s.hexes[sport])) {
     if (h.lat < b.minLat || h.lat > b.maxLat || h.lng < b.minLng || h.lng > b.maxLng) continue;
     out.push({ h3, owner: h.owner, color: riderOf(s, h.owner)?.color ?? '#9BA3AF', boundary: h.boundary });
     if (out.length >= 4000) break;
@@ -268,9 +293,9 @@ function ranked(s: State, counts: Map<string, number>, ids?: Set<string>) {
   return list.map(([id, hexes], i) => ({ id, hexes, rank: i + 1 }));
 }
 
-export async function getTodayLeaderboard(near?: { lat: number; lng: number }): Promise<LeaderRow[]> {
+export async function getTodayLeaderboard(near: { lat: number; lng: number } | undefined, sport: Sport): Promise<LeaderRow[]> {
   const s = await load();
-  const rows = ranked(s, holdings(s));
+  const rows = ranked(s, holdings(s, sport));
   return rows.slice(0, 50).map((r) => {
     const who = riderOf(s, r.id)!;
     return { rank: r.rank, user_id: r.id, username: who.username, color: who.color, hexes: r.hexes, points: near ? 0 : (POINTS[r.rank - 1] ?? 0), riders: rows.length };
@@ -278,9 +303,9 @@ export async function getTodayLeaderboard(near?: { lat: number; lng: number }): 
 }
 
 /** Points per rider for this month's finished days, optionally ranked inside a group. */
-function season(s: State, ids?: Set<string>) {
+function season(s: State, sport: Sport, ids?: Set<string>) {
   const pts = new Map<string, { points: number; days: number }>();
-  for (const [day, counts] of Object.entries(s.history)) {
+  for (const [day, counts] of Object.entries(s.history[sport])) {
     if (day < monthStart() || day >= today()) continue;
     ranked(s, new Map(Object.entries(counts)), ids).forEach((r) => {
       if (r.rank > 10) return;
@@ -300,23 +325,23 @@ function toSeasonRows(s: State, pts: Map<string, { points: number; days: number 
     .map((x, i) => ({ rank: i + 1, user_id: x.id, username: x.who!.username, color: x.who!.color, points: x.points, days_in_top10: x.days }));
 }
 
-export async function getSeasonLeaderboard(): Promise<SeasonRow[]> {
+export async function getSeasonLeaderboard(sport: Sport): Promise<SeasonRow[]> {
   const s = await load();
-  return toSeasonRows(s, season(s)).slice(0, 50);
+  return toSeasonRows(s, season(s, sport)).slice(0, 50);
 }
 
-export async function getMyToday(): Promise<MyToday> {
+export async function getMyToday(sport: Sport): Promise<MyToday> {
   const s = await load();
-  const rows = ranked(s, holdings(s));
+  const rows = ranked(s, holdings(s, sport));
   const mine = rows.find((r) => r.id === DEMO_ME);
   return { rank: mine?.rank ?? null, hexes: mine?.hexes ?? 0, riders: rows.length };
 }
 
-export async function getMyStats(): Promise<MyStats> {
+export async function getMyStats(sport: Sport): Promise<MyStats> {
   const s = await load();
-  const rows = toSeasonRows(s, season(s));
+  const rows = toSeasonRows(s, season(s, sport));
   const mine = rows.find((r) => r.user_id === DEMO_ME);
-  const rides = s.rides.filter((r) => r.started_at.slice(0, 10) >= monthStart());
+  const rides = s.rides.filter((r) => r.sport === sport && r.started_at.slice(0, 10) >= monthStart());
   return {
     season_points: mine?.points ?? 0,
     season_rank: mine?.rank ?? null,
@@ -372,8 +397,8 @@ export async function createClub(name: string) {
   const n = name.trim();
   if (n.length < 3 || n.length > 40) throw new Error('Club names are 3–40 characters.');
   if (s.clubs.filter((c) => c.createdBy === DEMO_ME).length >= 3) throw new Error('You can create up to 3 clubs.');
-  // Two rivals join straight away, so the club board has someone to race.
-  const friends = [...s.rivals].sort(() => Math.random() - 0.5).slice(0, 2);
+  // A cyclist and a runner join straight away, so both club boards have someone to race.
+  const friends = SPORTS.map((sp) => pick(rivalsOf(s, sp)));
   const club: DemoClub = {
     id: rid(),
     name: n,
@@ -415,27 +440,32 @@ function clubMembers(s: State, clubId: string): Set<string> | null {
   return new Set(c.members.map((m) => m.id));
 }
 
-export async function getClubToday(clubId: string): Promise<LeaderRow[]> {
+export async function getClubToday(clubId: string, sport: Sport): Promise<LeaderRow[]> {
   const s = await load();
   const ids = clubMembers(s, clubId);
   if (!ids) return [];
-  const counts = holdings(s);
-  const list = [...ids].map((id) => ({ id, hexes: counts.get(id) ?? 0, who: riderOf(s, id)! })).filter((x) => x.who);
+  const counts = holdings(s, sport);
+  // Members who play this game (you always show).
+  const list = [...ids]
+    .map((id) => ({ id, hexes: counts.get(id) ?? 0, who: riderOf(s, id)! }))
+    .filter((x) => x.who && (x.id === DEMO_ME || (x.who.sport ?? 'bike') === sport));
   list.sort((a, b) => b.hexes - a.hexes || a.who.username.localeCompare(b.who.username));
   return list.map((x, i) => ({ rank: i + 1, user_id: x.id, username: x.who.username, color: x.who.color, hexes: x.hexes, points: 0, riders: list.length }));
 }
 
-export async function getClubSeason(clubId: string): Promise<SeasonRow[]> {
+export async function getClubSeason(clubId: string, sport: Sport): Promise<SeasonRow[]> {
   const s = await load();
-  const ids = clubMembers(s, clubId);
-  return ids ? toSeasonRows(s, season(s, ids), ids) : [];
+  const all = clubMembers(s, clubId);
+  if (!all) return [];
+  const ids = new Set([...all].filter((id) => id === DEMO_ME || (riderOf(s, id)?.sport ?? 'bike') === sport));
+  return toSeasonRows(s, season(s, sport, ids), ids);
 }
 
 // ---------------------------------------------------------------------------
 // Rides
 // ---------------------------------------------------------------------------
 
-function applyLoops(s: State, loops: Loop[]) {
+function applyLoops(s: State, sport: Sport, loops: Loop[]) {
   const events: CaptureEvent[] = [];
   let newHexes = 0;
   let captured = 0;
@@ -448,7 +478,7 @@ function applyLoops(s: State, loops: Loop[]) {
       events.push({ type: 'too_small' });
       continue;
     }
-    const { gained, from } = take(s, DEMO_ME, loop.ring);
+    const { gained, from } = take(s, sport, DEMO_ME, loop.ring);
     const stolen = [...from.entries()]
       .map(([id, count]) => ({ username: riderOf(s, id)?.username ?? 'a rider', count }))
       .sort((a, b) => b.count - a.count);
@@ -461,7 +491,7 @@ function applyLoops(s: State, loops: Loop[]) {
 
 const publicRide = ({ trail: _t, banked: _b, lastT: _l, ...r }: DemoRide): RideRow => r;
 
-export async function startRide(): Promise<{ rideId: string }> {
+export async function startRide(sport: Sport): Promise<{ rideId: string }> {
   const s = await load();
   s.rides.forEach((r) => {
     if (r.status === 'active') Object.assign(r, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
@@ -475,6 +505,7 @@ export async function startRide(): Promise<{ rideId: string }> {
     loops_closed: 0,
     source: 'live',
     status: 'active',
+    sport,
     trail: [],
     banked: 0,
     lastT: 0,
@@ -499,8 +530,8 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
   ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc })));
   if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
 
-  const analysis = analyzeTrail(ride.trail);
-  const { events, newHexes, captured } = applyLoops(s, analysis.loops);
+  const analysis = analyzeTrail(ride.trail, ride.sport);
+  const { events, newHexes, captured } = applyLoops(s, ride.sport, analysis.loops);
   ride.banked += analysis.bankedDistanceM;
   ride.trail = ride.trail.slice(analysis.restartIndex);
   ride.distance_m = Math.round(ride.banked + analysis.openDistanceM);
@@ -530,12 +561,15 @@ export async function finishRide(rideId: string): Promise<RideRow> {
   return publicRide(ride);
 }
 
-export async function importRide(file: RideFile): Promise<ImportResponse> {
+export async function importRide(file: RideFile, chosen: Sport): Promise<ImportResponse> {
   const s = await load();
-  const { readTrack, thin } = await import('../../../../supabase/functions/_shared/tracks.ts');
+  const { readTrackWithSport, thin } = await import('../../../../supabase/functions/_shared/tracks.ts');
   let points: Pt[];
+  let sport: Sport = chosen;
   try {
-    points = thin(readTrack(file));
+    const track = readTrackWithSport(file);
+    points = thin(track.points);
+    sport = track.sport ?? chosen;
   } catch (e) {
     throw new Error(e instanceof Error ? e.message : 'That file couldn’t be read.');
   }
@@ -545,8 +579,8 @@ export async function importRide(file: RideFile): Promise<ImportResponse> {
   points = points.map((p) => ({ ...p, t: p.t + shift }));
   if (setAnchor(s, { lat: points[0].lat, lng: points[0].lng })) changed();
 
-  const analysis = analyzeTrail(points);
-  const { events, newHexes, captured } = applyLoops(s, analysis.loops);
+  const analysis = analyzeTrail(points, sport);
+  const { events, newHexes, captured } = applyLoops(s, sport, analysis.loops);
   const distance = Math.round(analysis.bankedDistanceM + analysis.openDistanceM);
   const ride: DemoRide = {
     id: rid(),
@@ -557,13 +591,14 @@ export async function importRide(file: RideFile): Promise<ImportResponse> {
     loops_closed: captured,
     source: 'import',
     status: 'finished',
+    sport,
     trail: [],
     banked: 0,
     lastT: 0,
   };
   s.rides.unshift(ride);
   changed();
-  return { rideId: ride.id, distanceM: distance, hexesCaptured: newHexes, loopsClosed: captured, events };
+  return { rideId: ride.id, sport, distanceM: distance, hexesCaptured: newHexes, loopsClosed: captured, events };
 }
 
 export async function sendFeedback(message: string, context: FeedbackContext) {
@@ -578,11 +613,11 @@ export async function sendFeedback(message: string, context: FeedbackContext) {
 // ---------------------------------------------------------------------------
 
 /** The nearest hexagon held by a rival, so demo loops can go and steal it. */
-export async function nearestRivalHex(p: { lat: number; lng: number }): Promise<{ lat: number; lng: number } | null> {
+export async function nearestRivalHex(p: { lat: number; lng: number }, sport: Sport): Promise<{ lat: number; lng: number } | null> {
   const s = await load();
   let best: Owned | null = null;
   let bestD = Infinity;
-  for (const h of Object.values(s.hexes)) {
+  for (const h of Object.values(s.hexes[sport])) {
     if (h.owner === DEMO_ME) continue;
     const d = (h.lat - p.lat) ** 2 + ((h.lng - p.lng) * Math.cos((p.lat * Math.PI) / 180)) ** 2;
     if (d < bestD) {

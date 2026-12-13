@@ -116,6 +116,32 @@ test("the server role can write rides, points and feedback", async () => {
   await as(db, "service_role", "", `insert into feedback (user_id, message) values ('${A}', 'hello there')`);
 });
 
+test("bike and on-foot are separate games", async () => {
+  const db = await setup();
+  await db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) select today_utc(),'bike','b'||g,'${A}',52,4,'[]' from generate_series(1,5) g`);
+  await db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) select today_utc(),'foot','f'||g,'${B}',52,4,'[]' from generate_series(1,3) g`);
+  // The same hexagon can be held by different riders on the two maps.
+  await db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) values (today_utc(),'foot','b1','${B}',52,4,'[]')`);
+  assert.equal((await as(db, "authenticated", A, "select * from get_hexes(51,3,53,5)")).length, 5);
+  assert.equal((await as(db, "authenticated", A, "select * from get_hexes(51,3,53,5,'foot')")).length, 4);
+  const bike = await as(db, "authenticated", A, "select * from get_today_leaderboard()");
+  const foot = await as(db, "authenticated", A, "select * from get_today_leaderboard(p_sport => 'foot')");
+  assert.deepEqual(bike.map((r) => r.user_id), [A]);
+  assert.deepEqual(foot.map((r) => r.user_id), [B]);
+  assert.equal(Number((await as(db, "authenticated", B, "select * from get_my_today('foot')"))[0].hexes), 4);
+  assert.equal(Number((await as(db, "authenticated", B, "select * from get_my_today()"))[0].hexes), 0);
+  await assert.rejects(db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) values (today_utc(),'car','x','${A}',1,1,'[]')`));
+});
+
+test("closing a round awards each sport's top 10", async () => {
+  const db = await setup();
+  await db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) select today_utc()-1,'bike','y'||g,'${A}',1,1,'[]' from generate_series(1,3) g`);
+  await db.exec(`insert into hex_ownership (round_date,sport,h3,owner,lat,lng,boundary) select today_utc()-1,'foot','y'||g,'${A}',1,1,'[]' from generate_series(1,2) g`);
+  assert.equal((await db.query("select close_round(today_utc()-1) as n")).rows[0].n, 2);
+  const rows = (await db.query("select sport, points, hexes from points_ledger order by sport")).rows;
+  assert.deepEqual(rows.map((r) => [r.sport, r.points, r.hexes]), [["bike", 100, 3], ["foot", 100, 2]]);
+});
+
 test("closing a round awards points once", async () => {
   const db = await setup();
   await db.exec(`insert into hex_ownership (round_date,h3,owner,lat,lng,boundary) select today_utc()-1,'y'||g,'${B}',1,1,'[]' from generate_series(1,3) g`);

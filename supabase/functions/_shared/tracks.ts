@@ -7,14 +7,33 @@
 
 import { Decoder, Stream } from "@garmin/fitsdk";
 import { gunzipSync, unzipSync } from "fflate";
-import type { Pt } from "./capture.ts";
+import type { Pt, Sport } from "./capture.ts";
 
 export type TrackFile = { name: string; text?: string; base64?: string };
+/** Points, plus the sport the file says it is (null when it doesn't say). */
+export type Track = { points: Pt[]; sport: Sport | null };
+
+/** Maps a file's activity label (Strava, Garmin, Wahoo…) to one of the two games. */
+export function sportFromLabel(label: string | null | undefined): Sport | null {
+  const v = (label ?? "").trim().toLowerCase();
+  if (!v) return null;
+  if (/^(1|ride)$/.test(v) || /cycl|bik|biking|ride|velo|gravel|mtb/.test(v)) return "bike";
+  if (/^(9|10)$/.test(v) || /run|walk|hik|jog|trek/.test(v)) return "foot";
+  return null;
+}
 
 export class TrackError extends Error {}
 
 const SEMICIRCLE_TO_DEG = 180 / 2 ** 31;
 const sortByTime = (pts: Pt[]) => pts.sort((a, b) => a.t - b.t);
+
+export function gpxSport(xml: string): Sport | null {
+  return sportFromLabel(/<trk\b[\s\S]*?<type>\s*(?:<!\[CDATA\[)?([^<\]]+)/.exec(xml)?.[1]);
+}
+
+export function tcxSport(xml: string): Sport | null {
+  return sportFromLabel(/<Activity\b[^>]*\bSport\s*=\s*["']([^"']+)["']/.exec(xml)?.[1]);
+}
 
 export function parseGpx(xml: string): Pt[] {
   const out: Pt[] = [];
@@ -47,10 +66,16 @@ export function parseTcx(xml: string): Pt[] {
 }
 
 export function parseFit(bytes: Uint8Array): Pt[] {
+  return readFit(bytes).points;
+}
+
+function readFit(bytes: Uint8Array): Track {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const stream = Stream.fromArrayBuffer(buffer);
   if (!Decoder.isFIT(stream)) throw new TrackError("That .fit file couldn’t be read.");
   const { messages } = new Decoder(stream).read();
+  const label = ((messages.sessionMesgs ?? [])[0] as Record<string, unknown> | undefined)?.sport ??
+    ((messages.sportMesgs ?? [])[0] as Record<string, unknown> | undefined)?.sport;
   const out: Pt[] = [];
   for (const r of (messages.recordMesgs ?? []) as Record<string, unknown>[]) {
     const la = r.positionLat as number | undefined;
@@ -64,7 +89,7 @@ export function parseFit(bytes: Uint8Array): Pt[] {
       out.push({ lat, lng, t, acc: null });
     }
   }
-  return sortByTime(out);
+  return { points: sortByTime(out), sport: sportFromLabel(typeof label === "string" ? label : null) };
 }
 
 function decodeBase64(b64: string): Uint8Array {
@@ -76,7 +101,7 @@ function decodeBase64(b64: string): Uint8Array {
 
 const ext = (name: string) => name.toLowerCase().match(/\.(gpx|tcx|fit|zip|gz)$/)?.[1] ?? "";
 
-function fromBytes(name: string, bytes: Uint8Array, depth = 0): Pt[] {
+function fromBytes(name: string, bytes: Uint8Array, depth = 0): Track {
   if (depth > 2) throw new TrackError("That file is nested too deeply.");
   const kind = ext(name);
   if (kind === "gz") return fromBytes(name.replace(/\.gz$/i, ""), gunzipSync(bytes), depth + 1);
@@ -86,22 +111,27 @@ function fromBytes(name: string, bytes: Uint8Array, depth = 0): Pt[] {
     if (!first) throw new TrackError("That zip has no .fit, .gpx or .tcx ride inside.");
     return fromBytes(first, files[first], depth + 1);
   }
-  if (kind === "fit") return parseFit(bytes);
+  if (kind === "fit") return readFit(bytes);
   return fromText(name, new TextDecoder().decode(bytes));
 }
 
-function fromText(name: string, text: string): Pt[] {
+function fromText(name: string, text: string): Track {
   const kind = ext(name);
-  if (kind === "tcx" || (!kind && text.includes("<TrainingCenterDatabase"))) return parseTcx(text);
-  if (kind === "gpx" || text.includes("<trkpt")) return parseGpx(text);
+  if (kind === "tcx" || (!kind && text.includes("<TrainingCenterDatabase"))) return { points: parseTcx(text), sport: tcxSport(text) };
+  if (kind === "gpx" || text.includes("<trkpt")) return { points: parseGpx(text), sport: gpxSport(text) };
   throw new TrackError("Unsupported file. Use .gpx, .tcx, .fit or a Garmin .zip export.");
+}
+
+/** Reads any supported ride file into time-sorted GPS points and the sport it says it is. */
+export function readTrackWithSport(file: TrackFile): Track {
+  if (file.base64 != null) return fromBytes(file.name, decodeBase64(file.base64));
+  if (file.text != null) return fromText(file.name, file.text);
+  throw new TrackError("No file content received.");
 }
 
 /** Reads any supported ride file into time-sorted GPS points. */
 export function readTrack(file: TrackFile): Pt[] {
-  if (file.base64 != null) return fromBytes(file.name, decodeBase64(file.base64));
-  if (file.text != null) return fromText(file.name, file.text);
-  throw new TrackError("No file content received.");
+  return readTrackWithSport(file).points;
 }
 
 /** Keeps at most one point every `minGapMs`, so a 1-second file doesn't blow up the work. */

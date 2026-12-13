@@ -124,7 +124,7 @@ export default function Onboarding() {
         ) : null}
 
         {step === 'capture' ? (
-          <Section title="Ride a loop, own what’s inside" text={`Come back to a point you’ve already passed (after at least ${GAME.minLoopLenM} m) and every hexagon inside your loop turns your colour.`}>
+          <Section title="Make a loop, own what’s inside" text={`Come back to a point you’ve already passed (after at least ${GAME.minLoopLenM} m) and every hexagon inside your loop turns your colour.`}>
             <View style={st.scene}>
               <HexScene variant="capture" width={300} />
             </View>
@@ -153,19 +153,19 @@ export default function Onboarding() {
         ) : null}
 
         {step === 'setup' ? (
-          <Section title="Before you ride" text="LOOP records your ride while it’s open on screen.">
+          <Section title="Before you start" text="LOOP records while it’s open on screen. Bike and On foot are separate games, each with its own map — switch at the top of the map.">
             <View style={st.card}>
-              <Row icon={<BikeIcon size={20} color={C.accent} />} text="Put your phone in a handlebar mount." />
+              <Row icon={<BikeIcon size={20} color={C.accent} />} text="On the bike, use a handlebar mount. On foot, an armband or pocket works." />
               <Row
                 icon={<LocateIcon size={20} color={C.accent} />}
                 text={
                   Platform.OS === 'web'
                     ? 'Keep this page open with the screen on. If your screen locks, recording pauses.'
-                    : 'Keep LOOP open with the screen on. It stays awake by itself while you ride.'
+                    : 'Keep LOOP open with the screen on. It stays awake by itself while you’re out.'
                 }
               />
               {Platform.OS === 'web' ? (
-                <Row icon={<ClockIcon size={20} color={C.accent} />} text="If the screen still dims, set Auto-Lock to Never while riding (iPhone: Settings → Display & Brightness)." />
+                <Row icon={<ClockIcon size={20} color={C.accent} />} text="If the screen still dims, set Auto-Lock to Never while you’re out (iPhone: Settings → Display & Brightness)." />
               ) : null}
             </View>
             <Button label="Next" onPress={next} />

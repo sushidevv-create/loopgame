@@ -31,6 +31,14 @@ export const RULES = {
 
 export type Pt = { lat: number; lng: number; t: number; acc?: number | null };
 
+/** Two separate games: cycling, and running/walking ("foot"). */
+export type Sport = "bike" | "foot";
+export const SPORTS: Sport[] = ["bike", "foot"];
+export const isSport = (v: unknown): v is Sport => v === "bike" || v === "foot";
+
+/** Fastest believable speed per sport. Faster points are spikes or vehicles (or a bike on the foot map). */
+export const MAX_SPEED_MPS: Record<Sport, number> = { bike: 60 / 3.6, foot: 20 / 3.6 };
+
 export type LoopStatus = "captured" | "too_small" | "too_big";
 
 export type Loop = {
@@ -94,7 +102,8 @@ type IPt = Pt & { i: number };
  * so a point that can't be judged yet (a fast jump at the very end) is simply
  * judged next time, when the following point has arrived.
  */
-export function analyzeTrail(input: Pt[]): Analysis {
+export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
+  const maxSpeed = MAX_SPEED_MPS[sport];
   const pts: IPt[] = [];
   input.forEach((p, i) => {
     if (p.acc == null || p.acc <= RULES.maxAccuracyM) pts.push({ ...p, i });
@@ -127,11 +136,11 @@ export function analyzeTrail(input: Pt[]): Analysis {
     if (dt <= 0) continue; // duplicate or out-of-order point
     const d = distM(last, p);
 
-    if (d / dt > RULES.maxSpeedMps) {
+    if (d / dt > maxSpeed) {
       const next = pts[k + 1];
       if (!next) break; // can't tell spike from jump yet: decide on the next upload
       const dt2 = (next.t - last.t) / 1000;
-      if (dt2 > 0 && distM(last, next) / dt2 <= RULES.maxSpeedMps) continue; // lone GPS spike: skip it
+      if (dt2 > 0 && distM(last, next) / dt2 <= maxSpeed) continue; // lone GPS spike: skip it
       breaks++;
       restartAt(p); // real jump: the trail can't be closed across it
       continue;

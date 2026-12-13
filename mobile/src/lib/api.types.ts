@@ -1,5 +1,8 @@
 // Shapes shared by the real backend (Supabase) and demo mode.
 
+/** Two separate games in one app: cycling, and running/walking. Each has its own map and boards. */
+export type Sport = 'bike' | 'foot';
+
 export type Hex = { h3: string; owner: string; color: string; boundary: [number, number][] };
 
 export type LeaderRow = {
@@ -34,6 +37,7 @@ export type RideRow = {
   loops_closed: number;
   source: 'live' | 'import';
   status: 'active' | 'finished';
+  sport: Sport;
 };
 
 export type CaptureEvent =
@@ -54,6 +58,8 @@ export type PointsResponse = {
 
 export type ImportResponse = {
   rideId: string;
+  /** Which map the ride went to (the file's own activity type wins). */
+  sport: Sport;
   distanceM: number;
   hexesCaptured: number;
   loopsClosed: number;

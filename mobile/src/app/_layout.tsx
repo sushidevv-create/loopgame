@@ -10,6 +10,7 @@ import { Body, Button, Display } from '../components/ui';
 import { joinClub } from '../lib/api';
 import { AuthProvider, signOutOrReset, useAuth } from '../lib/auth';
 import { DEMO } from '../lib/demo/flag';
+import { SportProvider } from '../lib/sport';
 import { notify } from '../lib/dialog';
 import { clearPendingInvite, getPendingInvite } from '../lib/invite';
 import { isConfigured } from '../lib/supabase';
@@ -102,8 +103,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="light" />
-        <Root />
+        <SportProvider>
+          <StatusBar style="light" />
+          <Root />
+        </SportProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

@@ -5,13 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../../components/GameMap';
-import { BikeIcon, ClockIcon, LocateIcon, UploadIcon } from '../../components/Icons';
+import { BikeIcon, ClockIcon, FootIcon, LocateIcon, UploadIcon } from '../../components/Icons';
+import { SportSwitch } from '../../components/SportSwitch';
 import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { describeEvent, getMyToday, getTodayLeaderboard, importRide, type LeaderRow, type MyToday } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
+import { SPORT_LABEL, SPORT_VERB, useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
 import { FIRST_CAPTURE_KEY, LOCATION_OK_KEY } from '../../lib/flags';
 import { readPickedBase64, readPickedText } from '../../lib/files';
@@ -23,6 +25,7 @@ import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/type
 
 export default function MapScreen() {
   const me = useUserId();
+  const { sport, setSport } = useSport();
   const map = useRef<GameMapHandle>(null);
   const [region, setRegion] = useState<MapRegion | null>(null);
   const [here, setHere] = useState<LatLng | null>(null);
@@ -32,7 +35,7 @@ export default function MapScreen() {
   const [importing, setImporting] = useState(false);
   const [firstGoal, setFirstGoal] = useState(false);
   const countdown = useRoundCountdown();
-  const { visible, refresh } = useHexes(region);
+  const { visible, refresh } = useHexes(region, sport);
 
   const locate = useCallback(async (zoomIn: boolean) => {
     const fix = await currentPosition();
@@ -65,16 +68,17 @@ export default function MapScreen() {
 
   const loadStanding = useCallback(async () => {
     try {
-      const m = await getMyToday();
+      const m = await getMyToday(sport);
       setMine(m);
       const done = (await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) === '1';
       if (m.hexes > 0 && !done) AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
       setFirstGoal(m.hexes === 0 && !done);
-      if (here) setRivals((await getTodayLeaderboard({ lat: here.latitude, lng: here.longitude })).filter((r) => r.user_id !== me).slice(0, 3));
+      if (here) setRivals((await getTodayLeaderboard({ lat: here.latitude, lng: here.longitude }, sport)).filter((r) => r.user_id !== me).slice(0, 3));
+      else setRivals([]);
     } catch {
       // offline
     }
-  }, [here, me]);
+  }, [here, me, sport]);
 
   useFocusEffect(
     useCallback(() => {
@@ -89,7 +93,7 @@ export default function MapScreen() {
   function startDemoLoop() {
     const zoomed = region && region.latitudeDelta < 0.5;
     const p = here ?? (zoomed ? { latitude: region.latitude, longitude: region.longitude } : DEMO_FALLBACK);
-    router.push({ pathname: '/ride', params: { sim: '1', lat: String(p.latitude), lng: String(p.longitude) } });
+    router.push({ pathname: '/ride', params: { sport, sim: '1', lat: String(p.latitude), lng: String(p.longitude) } });
   }
 
   async function pickAndImport() {
@@ -108,14 +112,16 @@ export default function MapScreen() {
     setImporting(true);
     try {
       const text = /\.(gpx|tcx)$/i.test(name);
-      const res = await importRide(text ? { name, text: await readPickedText(asset) } : { name, base64: await readPickedBase64(asset) });
+      const res = await importRide(text ? { name, text: await readPickedText(asset) } : { name, base64: await readPickedBase64(asset) }, sport);
+      // The file says what it was (ride, run, walk); show the map it went to.
+      if (res.sport !== sport) setSport(res.sport);
       const lines = res.events.map((e) => {
         const d = describeEvent(e);
         return `${d.title} — ${d.detail}`;
       });
       notify(
         res.hexesCaptured ? `+${res.hexesCaptured} hexes` : 'Ride imported',
-        [`${km(res.distanceM)} km · ${res.loopsClosed} loop${res.loopsClosed === 1 ? '' : 's'} closed`, ...lines].join('\n'),
+        [`${SPORT_LABEL[res.sport]} map · ${km(res.distanceM)} km · ${res.loopsClosed} loop${res.loopsClosed === 1 ? '' : 's'} closed`, ...lines].join('\n'),
       );
       refresh();
       loadStanding();
@@ -126,14 +132,16 @@ export default function MapScreen() {
     }
   }
 
+  const sportIcon = sport === 'bike' ? <BikeIcon color={C.accentInk} /> : <FootIcon color={C.accentInk} />;
+
   const tip =
     location === 'blocked'
       ? Platform.OS === 'web'
         ? 'Location is blocked for this site — allow it in your browser settings to ride.'
         : 'Location is off for LOOP — turn it on in Settings to ride.'
       : DEMO
-        ? 'Tap Demo loop to watch a pretend ride capture ground'
-        : 'Ride a closed loop to capture everything inside it';
+        ? `Tap Demo loop to watch a pretend ${sport === 'bike' ? 'ride' : 'run'} capture ground`
+        : `${sport === 'bike' ? 'Ride' : 'Run or walk'} a closed loop to capture everything inside it`;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -157,9 +165,11 @@ export default function MapScreen() {
           </Pill>
         </View>
 
+        <SportSwitch />
+
         <Card style={st.row}>
           <View>
-            <Muted>Today · global</Muted>
+            <Muted>Today · {SPORT_LABEL[sport]} · global</Muted>
             <Display style={{ fontSize: 26 }}>
               {mine?.rank ? `#${mine.rank}` : '—'} <Text style={st.unit}>of {mine?.riders ?? 0} riders</Text>
             </Display>
@@ -206,7 +216,7 @@ export default function MapScreen() {
             <Text style={st.goalLabel}>FIRST GOAL</Text>
             <Body style={{ fontFamily: F.bodyBold, fontSize: 16 }}>Close your first loop</Body>
             <Muted style={{ color: '#C9D1B8', fontSize: 13 }}>
-              Ride at least {GAME.minLoopLenM} m and come back to where you started. Everything inside becomes yours.
+              {sport === 'bike' ? 'Ride' : 'Run or walk'} at least {GAME.minLoopLenM} m and come back to where you started. Everything inside becomes yours.
             </Muted>
           </View>
         ) : null}
@@ -224,11 +234,11 @@ export default function MapScreen() {
         </View>
         {DEMO ? (
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label="Demo loop" icon={<BikeIcon color={C.accentInk} />} onPress={startDemoLoop} style={{ flex: 1 }} />
-            <Button label="Ride for real" variant="secondary" onPress={() => router.push('/ride')} style={{ flex: 1, backgroundColor: C.overlay }} />
+            <Button label="Demo loop" icon={sportIcon} onPress={startDemoLoop} style={{ flex: 1 }} />
+            <Button label="For real" variant="secondary" onPress={() => router.push({ pathname: '/ride', params: { sport } })} style={{ flex: 1, backgroundColor: C.overlay }} />
           </View>
         ) : (
-          <Button label="Start ride" icon={<BikeIcon color={C.accentInk} />} onPress={() => router.push('/ride')} />
+          <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
         )}
         <Button
           label={importing ? 'Importing…' : 'Import from Strava / Garmin'}

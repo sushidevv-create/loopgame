@@ -1,15 +1,16 @@
 // `ride` edge function — the only thing allowed to change the map.
 //
-// POST { action: "start" }                         → { rideId }
+// POST { action: "start", sport?: "bike" | "foot" }  → { rideId }  (bike and on-foot are separate maps)
 // POST { action: "points", rideId, points: [...] } → live ride update + captures
 // POST { action: "finish", rideId }                → ride summary
-// POST { action: "import", file: { name, text | base64 } } → capture from a ride file (today's round only)
+// POST { action: "import", file: { name, text | base64 }, sport? } → capture from a ride file (today's round only);
+//      the file's own activity type wins over `sport`
 //      (.gpx, .tcx, .fit, Garmin .zip, .gz; the older { gpx } body is still accepted)
 // POST { action: "feedback", message, context }    → stores rider feedback, files a GitHub issue if configured
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, type Loop, type Pt } from "../_shared/capture.ts";
-import { readTrack, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, isSport, type Loop, type Pt, type Sport } from "../_shared/capture.ts";
+import { readTrackWithSport, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -38,6 +39,7 @@ type CaptureEvent =
 type Ride = {
   id: string;
   user_id: string;
+  sport: Sport;
   status: string;
   banked_distance_m: number;
   hexes_captured: number;
@@ -62,7 +64,7 @@ function chunks<T>(items: T[], size: number): T[][] {
 // Captures
 // ---------------------------------------------------------------------------
 
-async function applyLoops(db: Db, userId: string, loops: Loop[]) {
+async function applyLoops(db: Db, userId: string, sport: Sport, loops: Loop[]) {
   const round = todayUtc();
   const events: CaptureEvent[] = [];
   let newHexes = 0;
@@ -85,6 +87,7 @@ async function applyLoops(db: Db, userId: string, loops: Loop[]) {
         .from("hex_ownership")
         .select("h3, owner")
         .eq("round_date", round)
+        .eq("sport", sport)
         .in("h3", part);
       if (error) throw error;
       for (const row of data ?? []) previous.set(row.h3, row.owner);
@@ -102,7 +105,7 @@ async function applyLoops(db: Db, userId: string, loops: Loop[]) {
     const now = new Date().toISOString();
     const rows = cells.map((c) => {
       const g = cellGeometry(c);
-      return { round_date: round, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: now };
+      return { round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: now };
     });
     for (const part of chunks(rows, 500)) {
       const { error } = await db.from("hex_ownership").upsert(part);
@@ -129,13 +132,14 @@ async function applyLoops(db: Db, userId: string, loops: Loop[]) {
 // Actions
 // ---------------------------------------------------------------------------
 
-async function startRide(db: Db, userId: string) {
+async function startRide(db: Db, userId: string, body: { sport?: unknown }) {
+  const sport: Sport = body.sport === undefined ? "bike" : isSport(body.sport) ? body.sport : badSport();
   await db
     .from("rides")
     .update({ status: "finished", ended_at: new Date().toISOString() })
     .eq("user_id", userId)
     .eq("status", "active");
-  const { data, error } = await db.from("rides").insert({ user_id: userId }).select("id").single();
+  const { data, error } = await db.from("rides").insert({ user_id: userId, sport }).select("id").single();
   if (error) throw error;
   return { rideId: data.id as string };
 }
@@ -205,8 +209,8 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
   }
 
   const trail = await loadOpenTrail(db, ride);
-  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })));
-  const { events, newHexes, captured } = await applyLoops(db, userId, analysis.loops);
+  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })), ride.sport);
+  const { events, newHexes, captured } = await applyLoops(db, userId, ride.sport, analysis.loops);
 
   const banked = ride.banked_distance_m + analysis.bankedDistanceM;
   const distance = banked + analysis.openDistanceM;
@@ -252,15 +256,17 @@ async function finishRide(db: Db, userId: string, body: { rideId?: unknown }) {
   return data;
 }
 
-async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: unknown }) {
+async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: unknown; sport?: unknown }) {
+  if (body.sport !== undefined && !isSport(body.sport)) badSport();
   const f = (body.file ?? (typeof body.gpx === "string" ? { name: "ride.gpx", text: body.gpx } : null)) as TrackFile | null;
   if (!f || typeof f.name !== "string" || (typeof f.text !== "string" && typeof f.base64 !== "string")) {
     throw new HttpError(400, "No ride file received.");
   }
   if ((f.text ?? f.base64 ?? "").length > MAX_FILE_CHARS) throw new HttpError(413, "File too large");
   let parsed: Pt[];
+  let fileSport: Sport | null;
   try {
-    parsed = readTrack({ name: f.name.slice(0, 200), text: f.text, base64: f.base64 });
+    ({ points: parsed, sport: fileSport } = readTrackWithSport({ name: f.name.slice(0, 200), text: f.text, base64: f.base64 }));
   } catch (e) {
     throw new HttpError(400, e instanceof TrackError ? e.message : "That file couldn’t be read.");
   }
@@ -278,6 +284,8 @@ async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: 
     );
   }
 
+  // The file says what it is (ride, run, walk); otherwise the map the rider is on.
+  const sport: Sport = fileSport ?? (isSport(body.sport) ? body.sport : "bike");
   const startedAt = new Date(points[0].t).toISOString();
   const { data: dup } = await db
     .from("rides")
@@ -293,6 +301,7 @@ async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: 
     .insert({
       user_id: userId,
       source: "import",
+      sport,
       status: "finished",
       started_at: startedAt,
       ended_at: new Date(points[points.length - 1].t).toISOString(),
@@ -309,15 +318,19 @@ async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: 
     if (e) throw e;
   }
 
-  const analysis = analyzeTrail(points);
-  const { events, newHexes, captured } = await applyLoops(db, userId, analysis.loops);
+  const analysis = analyzeTrail(points, sport);
+  const { events, newHexes, captured } = await applyLoops(db, userId, sport, analysis.loops);
   const distance = analysis.bankedDistanceM + analysis.openDistanceM;
   await db
     .from("rides")
     .update({ distance_m: distance, banked_distance_m: distance, hexes_captured: newHexes, loops_closed: captured })
     .eq("id", ride.id);
 
-  return { rideId: ride.id, distanceM: Math.round(distance), hexesCaptured: newHexes, loopsClosed: captured, events };
+  return { rideId: ride.id, sport, distanceM: Math.round(distance), hexesCaptured: newHexes, loopsClosed: captured, events };
+}
+
+function badSport(): never {
+  throw new HttpError(400, "sport must be \"bike\" or \"foot\"");
 }
 
 // ---------------------------------------------------------------------------
@@ -405,7 +418,7 @@ Deno.serve(async (req) => {
   try {
     switch (body.action) {
       case "start":
-        return json(await startRide(db, user.id));
+        return json(await startRide(db, user.id, body));
       case "points":
         return json(await addPoints(db, user.id, body));
       case "finish":

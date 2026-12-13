@@ -50,7 +50,7 @@ export default function Welcome() {
             LOOP<Text style={{ color: C.accent }}>.</Text>
           </Display>
           <Body style={{ color: C.textSoft, fontSize: 17, lineHeight: 24 }}>
-            Ride a loop on your bike and everything inside it becomes yours. Hold the most ground by midnight to win
+            Ride, run or walk a loop and everything inside it becomes yours. Hold the most ground by midnight to win
             the day.
           </Body>
         </View>

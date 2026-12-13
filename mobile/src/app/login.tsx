@@ -40,7 +40,7 @@ export default function Login() {
           <Display style={{ fontSize: 44, letterSpacing: -1 }}>
             LOOP<Text style={{ color: C.accent }}>.</Text>
           </Display>
-          <Body style={{ color: C.textSoft, fontSize: 16 }}>Ride loops. Capture the map. Hold it till midnight.</Body>
+          <Body style={{ color: C.textSoft, fontSize: 16 }}>Ride, run or walk loops. Capture the map. Hold it till midnight.</Body>
           {router.canGoBack() ? (
             <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ paddingVertical: 8 }}>
               <Muted style={{ fontSize: 14 }}>← Back</Muted>
