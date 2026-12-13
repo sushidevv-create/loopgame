@@ -1,1 +1,1 @@
-https://loop-ride-nine.vercel.app
+https://loopgame-public.vercel.app
