@@ -1,7 +1,7 @@
 // Map in the browser: MapLibre GL with free OpenFreeMap tiles (no key, no usage limits).
 // MapLibre is loaded at runtime from /vendor/maplibre (copied there by scripts/copy-maplibre.mjs),
 // because its module build can't go through the app bundler.
-import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { C } from '../lib/theme';
 import type { LatLng, MapRegion } from '../lib/types';
@@ -11,8 +11,34 @@ export type { GameMapHandle } from './GameMap.types';
 
 type MapLibre = typeof import('maplibre-gl');
 
-const STYLE = 'https://tiles.openfreemap.org/styles/dark';
-const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+// A pale base map so the paper look, the territory colours and the magenta course stay readable in sunlight.
+const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+/** How close you must come back to close a loop (matches RULES.closeDistM on the server). */
+const CLOSE_DIST_M = 35;
+
+/** Metres → pixels at a zoom level (MapLibre's 512 px tiles). */
+const metresToPx = (m: number, lat: number, zoom: number) => m / ((40075016 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom));
+
+/** The orienteering start symbol: an open triangle in course magenta. */
+function startTriangle(): ImageData {
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(size / 2, 7);
+  g.lineTo(size - 7, size - 12);
+  g.lineTo(7, size - 12);
+  g.closePath();
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.fill();
+  g.lineWidth = 6;
+  g.strokeStyle = C.accent;
+  g.stroke();
+  return g.getImageData(0, 0, size, size);
+}
 const VENDOR = '/vendor/maplibre';
 
 let loader: Promise<MapLibre> | null = null;
@@ -98,6 +124,7 @@ export function GameMap({
       .then((ml) => {
         if (disposed || !box.current) return;
         let styleLoaded = false;
+        let fellBack = false;
         const m = new ml.Map({
           container: box.current,
           style: STYLE,
@@ -116,49 +143,83 @@ export function GameMap({
           m.addSource('trail', { type: 'geojson', data: empty });
           m.addSource('close', { type: 'geojson', data: empty });
           m.addSource('points', { type: 'geojson', data: empty });
+          if (!m.hasImage('start-triangle')) m.addImage('start-triangle', startTriangle(), { pixelRatio: 2 });
+          // Territory: rider colours like inks on the map, your own hexes stronger and outlined.
           m.addLayer({
             id: 'hex-fill',
             type: 'fill',
             source: 'hexes',
-            paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'mine'], 0.6, 0.45] },
+            paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'mine'], 0.55, 0.38] },
+          });
+          m.addLayer({
+            id: 'hex-edge',
+            type: 'line',
+            source: 'hexes',
+            paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 },
           });
           m.addLayer({
             id: 'hex-outline',
             type: 'line',
             source: 'hexes',
             filter: ['==', ['get', 'mine'], true],
-            paint: { 'line-color': ['get', 'color'], 'line-width': 1 },
+            paint: { 'line-color': ['get', 'color'], 'line-width': 1.5 },
+          });
+          // The course: your trail in magenta on a white casing, like an overprinted orienteering course.
+          m.addLayer({
+            id: 'trail-casing',
+            type: 'line',
+            source: 'trail',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#FFFFFF', 'line-width': 8, 'line-opacity': 0.9 },
           });
           m.addLayer({
             id: 'trail',
             type: 'line',
             source: 'trail',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': C.accent, 'line-width': 5 },
+            paint: { 'line-color': C.accent, 'line-width': 4.5 },
           });
           m.addLayer({
             id: 'close',
             type: 'line',
             source: 'close',
-            paint: { 'line-color': C.accent, 'line-width': 2.5, 'line-dasharray': [2, 2] },
+            paint: { 'line-color': C.accent, 'line-width': 2.5, 'line-dasharray': [1.5, 2] },
           });
+          // Where the loop started: the ring is the real 35 m closing zone, the triangle marks the start.
+          m.addLayer({
+            id: 'start-ring',
+            type: 'circle',
+            source: 'points',
+            filter: ['==', ['get', 'kind'], 'start'],
+            paint: {
+              'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, ['get', 'r10'], 20, ['get', 'r20']],
+              'circle-color': C.accent,
+              'circle-opacity': 0.08,
+              'circle-stroke-color': C.accent,
+              'circle-stroke-width': 2.5,
+            },
+          });
+          m.addLayer({
+            id: 'start',
+            type: 'symbol',
+            source: 'points',
+            filter: ['==', ['get', 'kind'], 'start'],
+            layout: { 'icon-image': 'start-triangle', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+          });
+          // You: the usual blue position dot, so it never mixes with the course.
           m.addLayer({
             id: 'halo',
             type: 'circle',
             source: 'points',
             filter: ['==', ['get', 'kind'], 'user'],
-            paint: { 'circle-radius': 18, 'circle-color': C.accent, 'circle-opacity': 0.18 },
+            paint: { 'circle-radius': 18, 'circle-color': C.water, 'circle-opacity': 0.18 },
           });
           m.addLayer({
             id: 'dots',
             type: 'circle',
             source: 'points',
-            paint: {
-              'circle-radius': 7,
-              'circle-color': ['case', ['==', ['get', 'kind'], 'user'], C.accent, C.bg],
-              'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'user'], C.bg, C.accent],
-              'circle-stroke-width': 3,
-            },
+            filter: ['==', ['get', 'kind'], 'user'],
+            paint: { 'circle-radius': 7, 'circle-color': C.water, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 },
           });
           setReady(true);
         };
@@ -169,9 +230,9 @@ export function GameMap({
         });
         m.on('error', (e) => {
           console.warn('[map]', e?.error?.message ?? e);
-          // Dark style unavailable: fall back to the light one once.
-          if (!styleLoaded && (m.getStyle() as StyleSpecification | undefined)?.name !== 'Positron') {
-            styleLoaded = true;
+          // Main style unavailable: fall back to the other OpenFreeMap style once.
+          if (!styleLoaded && !fellBack) {
+            fellBack = true;
             m.setStyle(FALLBACK_STYLE);
           }
         });
@@ -235,7 +296,12 @@ export function GameMap({
     const src = ready ? (map.current?.getSource('points') as GeoJSONSource | undefined) : undefined;
     const features = [];
     if (trailStart) {
-      features.push({ type: 'Feature' as const, properties: { kind: 'start' }, geometry: { type: 'Point' as const, coordinates: lngLat(trailStart) } });
+      const lat = trailStart.latitude;
+      features.push({
+        type: 'Feature' as const,
+        properties: { kind: 'start', r10: metresToPx(CLOSE_DIST_M, lat, 10), r20: metresToPx(CLOSE_DIST_M, lat, 20) },
+        geometry: { type: 'Point' as const, coordinates: lngLat(trailStart) },
+      });
     }
     if (user) {
       features.push({ type: 'Feature' as const, properties: { kind: 'user' }, geometry: { type: 'Point' as const, coordinates: lngLat(user) } });
@@ -248,7 +314,7 @@ export function GameMap({
       <style>{`.loop-map .maplibregl-ctrl-bottom-right,.loop-map .maplibregl-ctrl-bottom-left{bottom:${bottomInset}px}`}</style>
       <div ref={box} className="loop-map" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       {failed ? (
-        <div style={{ position: 'absolute', top: '45%', width: '100%', textAlign: 'center', color: C.muted, fontFamily: 'Inter_400Regular, sans-serif' }}>
+        <div style={{ position: 'absolute', top: '45%', width: '100%', textAlign: 'center', color: C.muted, fontFamily: 'AtkinsonHyperlegible_400Regular, sans-serif' }}>
           The map couldn’t load. Check your connection and reload.
         </div>
       ) : null}

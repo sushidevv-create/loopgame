@@ -7,11 +7,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../../components/GameMap';
 import { BikeIcon, ClockIcon, FootIcon, LocateIcon, UploadIcon } from '../../components/Icons';
 import { SportSwitch } from '../../components/SportSwitch';
+import { Logo } from '../../components/Logo';
 import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { describeEvent, getMyToday, getTodayLeaderboard, importRide, type LeaderRow, type MyToday } from '../../lib/api';
-import { useUserId } from '../../lib/auth';
+import { useAuth, useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
 import { SPORT_LABEL, SPORT_VERB, useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
@@ -26,6 +27,7 @@ import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/type
 
 export default function MapScreen() {
   const me = useUserId();
+  const myColor = useAuth().profile?.color ?? C.text;
   const { sport, setSport } = useSport();
   const map = useRef<GameMapHandle>(null);
   const [region, setRegion] = useState<MapRegion | null>(null);
@@ -128,7 +130,7 @@ export default function MapScreen() {
       });
       notify(
         res.hexesCaptured ? `+${res.hexesCaptured} hexes` : 'Ride imported',
-        [`${SPORT_LABEL[res.sport]} map · ${km(res.distanceM)} km · ${res.loopsClosed} loop${res.loopsClosed === 1 ? '' : 's'} closed`, ...lines].join('\n'),
+        [`${SPORT_LABEL[res.sport]} map: ${km(res.distanceM)} km, ${res.loopsClosed} loop${res.loopsClosed === 1 ? '' : 's'} closed`, ...lines].join('\n'),
       );
       refresh();
       loadStanding();
@@ -155,12 +157,10 @@ export default function MapScreen() {
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
         <View style={st.row}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
-              LOOP<Text style={{ color: C.accent }}>.</Text>
-            </Display>
+            <Logo size={26} />
             {DEMO ? (
               <View style={st.demoTag}>
-                <Text style={st.demoTagText}>DEMO</Text>
+                <Text style={st.demoTagText}>Demo</Text>
               </View>
             ) : null}
           </View>
@@ -174,7 +174,7 @@ export default function MapScreen() {
 
         <Card style={st.row}>
           <View>
-            <Muted>Today · {SPORT_LABEL[sport]} · global</Muted>
+            <Muted>Your rank today</Muted>
             <Display style={{ fontSize: 26 }}>
               {mine?.rank ? `#${mine.rank}` : '—'} <Text style={st.unit}>of {mine?.riders ?? 0} riders</Text>
             </Display>
@@ -190,14 +190,14 @@ export default function MapScreen() {
         {rivals.length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Pill style={st.chip}>
-              <Dot color={C.accent} />
-              <Body style={{ fontSize: 12 }}>You</Body>
+              <Dot color={myColor} />
+              <Body style={{ fontSize: 13 }}>You</Body>
             </Pill>
             {rivals.map((r) => (
               <Pill key={r.user_id} style={st.chip}>
                 <Dot color={r.color} />
-                <Body style={{ fontSize: 12 }}>
-                  {r.username} · {r.hexes}
+                <Body style={{ fontSize: 13 }}>
+                  {r.username} <Text style={{ fontFamily: F.display, fontSize: 14 }}>{r.hexes}</Text>
                 </Body>
               </Pill>
             ))}
@@ -218,9 +218,8 @@ export default function MapScreen() {
       <View style={st.bottom} pointerEvents="box-none">
         {firstGoal ? (
           <View style={st.goal}>
-            <Text style={st.goalLabel}>FIRST GOAL</Text>
-            <Body style={{ fontFamily: F.bodyBold, fontSize: 16 }}>Close your first loop</Body>
-            <Muted style={{ color: '#C9D1B8', fontSize: 13 }}>
+            <Display style={{ fontSize: 20 }}>Close your first loop</Display>
+            <Muted style={{ color: C.textSoft, fontSize: 13 }}>
               {sport === 'bike' ? 'Ride' : 'Run or walk'} at least {GAME.minLoopLenM} m and come back to where you started. Everything inside becomes yours.
             </Muted>
           </View>
@@ -279,8 +278,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   help: { alignSelf: 'center', minHeight: 32, justifyContent: 'center', paddingHorizontal: 8 },
-  goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
-  demoTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.accent },
-  demoTagText: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.2, color: C.accentInk },
-  goalLabel: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 1.5, color: C.accent },
+  goal: { padding: 14, borderRadius: 10, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
+  demoTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderColor: C.text },
+  demoTagText: { fontFamily: F.bodySemi, fontSize: 12, color: C.text },
 });

@@ -1,15 +1,18 @@
 // Small illustrations for the welcome page and the intro cards: a patch of hexagons
 // with a loop drawn round some of them. Pure SVG, works on phone and web.
 import { useEffect, useMemo, useState } from 'react';
-import Svg, { Circle, Path, Polyline } from 'react-native-svg';
-import { C } from '../lib/theme';
+import Svg, { Circle, Path, Polygon, Polyline } from 'react-native-svg';
+import { C, PALETTE } from '../lib/theme';
 
 type Variant = 'animated' | 'capture' | 'steal';
 
 const W = 320;
 const H = 190;
 const R = 15; // hexagon radius
-const RIVAL = '#FF8A4C';
+const YOU = PALETTE[0].hex; // a rider's territory colour
+const RIVAL = PALETTE[1].hex;
+/** Orienteering start triangle at the left of the loop, where it starts and ends. */
+const START = `${W / 2 - 112},${H / 2 - 11} ${W / 2 - 112 + 10},${H / 2 + 7} ${W / 2 - 112 - 10},${H / 2 + 7}`;
 
 function hexPath(cx: number, cy: number, r: number) {
   let d = '';
@@ -70,19 +73,19 @@ export function HexScene({ variant, width = W }: { variant: Variant; width?: num
         let color: string | null = null;
         if (variant === 'steal') {
           if (c.rivalZone && !c.inside) color = RIVAL;
-          if (c.inside) color = C.accent;
+          if (c.inside) color = YOU;
         } else if (c.inside) {
           const order = (c.angle + Math.PI) / (2 * Math.PI);
-          if (order <= fill) color = C.accent;
+          if (order <= fill) color = YOU;
         }
         return (
           <Path
             key={i}
             d={c.d}
             fill={color ?? 'transparent'}
-            fillOpacity={color ? 0.55 : 0}
-            stroke={color ?? '#FFFFFF'}
-            strokeOpacity={color ? 0.9 : 0.07}
+            fillOpacity={color ? 0.5 : 0}
+            stroke={color ?? C.text}
+            strokeOpacity={color ? 0.9 : 0.12}
             strokeWidth={1}
           />
         );
@@ -93,11 +96,12 @@ export function HexScene({ variant, width = W }: { variant: Variant; width?: num
           cx={W / 2 + 112 * Math.cos(Math.PI - drawn * Math.PI * 2)}
           cy={H / 2 + 68 * Math.sin(Math.PI - drawn * Math.PI * 2)}
           r={7}
-          fill={C.accent}
-          stroke={C.bg}
+          fill={C.water}
+          stroke="#FFFFFF"
           strokeWidth={3}
         />
       ) : null}
+      <Polygon points={START} fill="#FFFFFF" fillOpacity={0.9} stroke={C.accent} strokeWidth={3} strokeLinejoin="round" />
     </Svg>
   );
 }

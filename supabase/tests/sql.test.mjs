@@ -53,9 +53,11 @@ const denied = (p) => assert.rejects(p, /permission denied/);
 
 test("migration runs and new riders get a profile", async () => {
   const db = await setup();
-  const rows = (await db.query("select username, onboarded from profiles order by username")).rows;
+  const rows = (await db.query("select username, onboarded, color from profiles order by username")).rows;
   assert.equal(rows.length, 2);
   assert.equal(rows[0].onboarded, false);
+  // New riders get map-ink colours that read on the light map.
+  for (const r of rows) assert.ok(["#2E8B3A", "#E2621B", "#2D6CDF", "#7B4FD6", "#0E9A8D", "#C4960A"].includes(r.color), r.color);
 });
 
 test("signed-in riders can use the game functions", async () => {

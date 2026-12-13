@@ -3,7 +3,7 @@
 import { useImperativeHandle, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import MapView, { Circle, Polyline } from 'react-native-maps';
-import { DARK_MAP_STYLE } from '../lib/mapStyle';
+import { PAPER_MAP_STYLE } from '../lib/mapStyle';
 import { C } from '../lib/theme';
 import type { GameMapProps } from './GameMap.types';
 import { HexLayer } from './HexLayer';
@@ -31,15 +31,16 @@ export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserP
       showsMyLocationButton={false}
       showsCompass={false}
       toolbarEnabled={false}
-      userInterfaceStyle="dark"
-      customMapStyle={Platform.OS === 'android' ? DARK_MAP_STYLE : undefined}
+      userInterfaceStyle="light"
+      customMapStyle={Platform.OS === 'android' ? PAPER_MAP_STYLE : undefined}
     >
       <HexLayer hexes={hexes} me={me} />
       {trail && trail.length > 1 ? (
-        <Polyline coordinates={trail} strokeColor={C.accent} strokeWidth={5} lineCap="round" lineJoin="round" />
+        <Polyline coordinates={trail} strokeColor={C.accent} strokeWidth={4.5} lineCap="round" lineJoin="round" />
       ) : null}
       {closeLine ? <Polyline coordinates={closeLine} strokeColor={C.accent} strokeWidth={2.5} lineDashPattern={[6, 6]} /> : null}
-      {trailStart ? <Circle center={trailStart} radius={14} fillColor={C.bg} strokeColor={C.accent} strokeWidth={3} /> : null}
+      {/* The real 35 m closing zone around where the loop started. */}
+      {trailStart ? <Circle center={trailStart} radius={35} fillColor="rgba(194,24,122,0.08)" strokeColor={C.accent} strokeWidth={2.5} /> : null}
     </MapView>
   );
 }

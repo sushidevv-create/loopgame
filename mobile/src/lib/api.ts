@@ -190,7 +190,7 @@ export function describeEvent(e: CaptureEvent): { title: string; detail: string 
     const stolen = e.stolen.reduce((s, x) => s + x.count, 0);
     const from = e.stolen.length === 1 ? e.stolen[0].username : `${e.stolen.length} riders`;
     return {
-      title: `Loop closed · +${e.hexes} hexes`,
+      title: `Loop closed: +${e.hexes} hexes`,
       detail: stolen ? `${stolen} of them taken from ${from}` : 'All new territory',
     };
   }

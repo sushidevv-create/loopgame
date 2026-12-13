@@ -234,7 +234,7 @@ export default function ProfileScreen() {
                   </Display>
                   <Muted>
                     {c.members} rider{c.members === 1 ? '' : 's'}
-                    {c.role === 'owner' ? ' · you created it' : ''}
+                    {c.role === 'owner' ? ', created by you' : ''}
                   </Muted>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Leave ${c.name}`} onPress={() => leave(c)} style={st.linkBtn}>
@@ -312,11 +312,11 @@ export default function ProfileScreen() {
                 {r.sport === 'foot' ? <FootIcon size={20} color={C.textSoft} /> : <BikeIcon size={20} color={C.textSoft} />}
                 <View style={{ flex: 1 }}>
                   <Body style={{ fontFamily: F.bodySemi, fontSize: 15 }}>
-                    {rideDateLabel(r.started_at)} · {km(r.distance_m)} km
+                    {rideDateLabel(r.started_at)}, {km(r.distance_m)} km
                   </Body>
                   <Muted>
-                    {r.status === 'active' ? 'In progress' : formatDuration(ms)} · {r.loops_closed} loop
-                    {r.loops_closed === 1 ? '' : 's'} closed{r.source === 'import' ? ' · imported' : ''}
+                    {r.status === 'active' ? 'In progress' : formatDuration(ms)}, {r.loops_closed} loop
+                    {r.loops_closed === 1 ? '' : 's'} closed{r.source === 'import' ? ', imported' : ''}
                   </Muted>
                 </View>
                 <Display style={{ color, fontSize: 15 }}>+{r.hexes_captured} hexes</Display>
@@ -408,13 +408,13 @@ const st = StyleSheet.create({
     flexBasis: '47%',
     flexGrow: 1,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: 10,
     backgroundColor: C.panel,
     borderWidth: 1,
     borderColor: C.border,
   },
   sectionTitle: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
-  club: { gap: 10, padding: 14, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  club: { gap: 10, padding: 14, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   kind: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   kindOn: { backgroundColor: C.accent, borderColor: C.accent },
   linkBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
@@ -426,7 +426,7 @@ const st = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 10,
     backgroundColor: C.panel,
     borderWidth: 1,
     borderColor: C.border,
