@@ -3,7 +3,7 @@
 // and steals follow exactly the same rules as the live game. Computer rivals ride loops
 // near you while the app is open. Everything is saved in this browser only.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { analyzeTrail, cellGeometry, cellsForLoop, type Loop, type Pt } from '../../../../supabase/functions/_shared/capture.ts';
+import type { Loop, Pt } from '../../../../supabase/functions/_shared/capture.ts';
 import type {
   CaptureEvent,
   Club,
@@ -23,6 +23,14 @@ import type {
 } from '../api.types';
 import { DEMO_ME, emitDemoChange } from './flag';
 
+// The capture engine (with the H3 hexagon maths, ~220 KB) is loaded on demand, the same way the ride
+// screen's live preview loads it, so it stays out of the start-up download. Every state change goes
+// through load(), which waits for it.
+type Engine = typeof import('../../../../supabase/functions/_shared/capture.ts');
+let E!: Engine;
+const engineReady = import('../../../../supabase/functions/_shared/capture.ts').then((m) => {
+  E = m;
+});
 const KEY = 'loop.demo.v5'; // v5: back to the dark/lime colours; On foot uses 50 m hexagons
 const SPORTS: Sport[] = ['bike', 'foot'];
 const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
@@ -123,6 +131,7 @@ function changed() {
 }
 
 async function load(): Promise<State> {
+  await engineReady;
   if (state) return state;
   if (!loading) {
     loading = (async () => {
@@ -217,12 +226,12 @@ function take(s: State, sport: Sport, owner: string, ring: Pt[]) {
   const map = s.hexes[sport];
   let gained = 0;
   const from = new Map<string, number>();
-  for (const c of cellsForLoop(ring, sport)) {
+  for (const c of E.cellsForLoop(ring, sport)) {
     const prev = map[c]?.owner;
     if (prev === owner) continue;
     gained++;
     if (prev) from.set(prev, (from.get(prev) ?? 0) + 1);
-    const g = cellGeometry(c);
+    const g = E.cellGeometry(c);
     map[c] = { owner, lat: g.lat, lng: g.lng, boundary: g.boundary };
   }
   return { gained, from };
@@ -531,7 +540,7 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
   ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc })));
   if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
 
-  const analysis = analyzeTrail(ride.trail, ride.sport);
+  const analysis = E.analyzeTrail(ride.trail, ride.sport);
   const { events, newHexes, captured } = applyLoops(s, ride.sport, analysis.loops);
   ride.banked += analysis.bankedDistanceM;
   ride.trail = ride.trail.slice(analysis.restartIndex);
@@ -580,7 +589,7 @@ export async function importRide(file: RideFile, chosen: Sport): Promise<ImportR
   points = points.map((p) => ({ ...p, t: p.t + shift }));
   if (setAnchor(s, { lat: points[0].lat, lng: points[0].lng })) changed();
 
-  const analysis = analyzeTrail(points, sport);
+  const analysis = E.analyzeTrail(points, sport);
   const { events, newHexes, captured } = applyLoops(s, sport, analysis.loops);
   const distance = Math.round(analysis.bankedDistanceM + analysis.openDistanceM);
   const ride: DemoRide = {
