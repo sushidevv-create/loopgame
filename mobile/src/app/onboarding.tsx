@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
-import { BikeIcon, ClockIcon, LocateIcon, TrophyIcon } from '../components/Icons';
+import { ClockIcon, FootIcon, LocateIcon, TrophyIcon } from '../components/Icons';
 import { Body, Button, Display } from '../components/ui';
 import { followPreview, updateProfile } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -146,16 +146,16 @@ export default function Onboarding() {
             <View style={st.card}>
               <Row icon={<ClockIcon size={20} color={C.textSoft} />} text="One round per day, same rules for everyone." />
               <Row icon={<TrophyIcon size={20} color={C.textSoft} />} text={`Top 10 each day score ${POINTS.slice(0, 3).join(', ')} … ${POINTS[9]} points toward the monthly season.`} />
-              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count. Walk smart, not just far.`} />
+              <Row icon={<FootIcon size={20} color={C.textSoft} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count. Walk smart, not just far.`} />
             </View>
             <Button label="Next" onPress={next} />
           </Section>
         ) : null}
 
         {step === 'setup' ? (
-          <Section title="Before you start" text="LOOP records while it’s open on screen. Bike and On foot are separate games, each with its own map — switch at the top of the map.">
+          <Section title="Before you start" text="LOOP records your walk while it’s open on screen. Hexagons are about 50 m across, a street block or two.">
             <View style={st.card}>
-              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text="On the bike, use a handlebar mount. On foot, an armband or pocket works." />
+              <Row icon={<FootIcon size={20} color={C.textSoft} />} text="A pocket or an armband works fine." />
               <Row
                 icon={<LocateIcon size={20} color={C.textSoft} />}
                 text={
