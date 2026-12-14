@@ -47,6 +47,8 @@ errors = []
 
 class Backend:
     def __init__(self, onboarded=True, my_hexes=60):
+        self.birth_year = None
+        self.safety = []
         self.profile = {"id": ME, "username": "you_rider" if onboarded else "rider_111111",
                         "color": "#C6F432", "onboarded": onboarded}
         self.my_hexes = my_hexes
@@ -124,6 +126,12 @@ class Backend:
             return [{"id": mate, "username": RIDERS[mate]["username"]}]
         if name == "get_my_follow_code":
             return "k7m2qx9p"
+        if name == "set_birth_year":
+            self.birth_year = body.get("p_year")
+            return None
+        if name in ("block_user", "report_user"):
+            self.safety.append((name, body))
+            return None
         return []
 
     def handle(self, route):
@@ -283,7 +291,11 @@ def main():
             page.goto(BASE + "/")
             shot(page, "04-onb-name", "invited you")
             page.get_by_label("Your name").fill("anna_rides")
-            page.get_by_text("Orange", exact=False)  # noop
+            page.get_by_label("Year you were born").fill("2016")
+            page.get_by_text("Continue").click()
+            page.get_by_text("LOOP is for people 13 and older.").nth(1).wait_for(timeout=5000)
+            print("  under 13 refused:", b.birth_year is None)
+            page.get_by_label("Year you were born").fill("1996")
             page.get_by_text("Continue").click()
             shot(page, "05-onb-capture", "you pass is yours")
             page.get_by_text("Next").click()
@@ -304,7 +316,7 @@ def main():
                 assert page.get_by_role("tab", name=t, exact=True).count() == 1, t
             assert page.get_by_role("tab", name="Record").count() == 0
             assert page.get_by_role("button", name="Record", exact=True).count() >= 1
-            print("  profile after onboarding:", b.profile, "followed from link:", b.follows)
+            print("  profile after onboarding:", b.profile, "followed from link:", b.follows, "birth year:", b.birth_year)
             assert b.follows, "the invite link follows its owner"
             print("  url after onboarding:", page.url)
             ctx.close()

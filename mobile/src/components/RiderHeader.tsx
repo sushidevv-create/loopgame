@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Rider } from '../lib/api';
 import { C, F } from '../lib/theme';
-import { BackIcon, LockIcon } from './Icons';
+import { BackIcon, LockIcon, MoreIcon } from './Icons';
 import { Display, Muted } from './ui';
 
 const HERO = 132;
@@ -28,9 +28,11 @@ type Props = {
   onFollow?: () => void;
   onShare?: () => void;
   back?: boolean;
+  /** Someone else's profile: the "…" menu (report, block). */
+  onMore?: () => void;
 };
 
-export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, back }: Props) {
+export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, back, onMore }: Props) {
   const insets = useSafeAreaInsets();
   const following = rider.my_status === 'accepted' || rider.my_status === 'pending';
   const openList = (tab: 'followers' | 'following') => router.push({ pathname: '/follows', params: { user: rider.id, tab } });
@@ -46,6 +48,16 @@ export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, ba
             style={[st.round, { top: insets.top + 8, left: 16 }]}
           >
             <BackIcon color={C.text} />
+          </Pressable>
+        ) : null}
+        {onMore ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More options for ${rider.username}`}
+            onPress={onMore}
+            style={[st.round, { top: insets.top + 8, right: 16 }]}
+          >
+            <MoreIcon color={C.text} />
           </Pressable>
         ) : null}
         <View style={[st.ring, { borderColor: rider.color }]}>

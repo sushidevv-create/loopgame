@@ -58,6 +58,7 @@ def check_install(browser):
     print("manifest linked:", page.locator('link[rel="manifest"]').count() == 1,
           "| apple icon:", page.locator('link[rel="apple-touch-icon"]').count() == 1)
     page.get_by_role("textbox").first.fill("ios_rider")
+    page.get_by_label("Year you were born").fill("1996")
     page.get_by_text("Continue").click()
     for _ in range(4):
         page.get_by_text("Next").first.click()
@@ -100,6 +101,7 @@ def main():
         shot(page, "demo-1-onboarding")
         name = page.get_by_role("textbox").first
         name.fill("test_rider")
+        page.get_by_label("Year you were born").fill("1996")
         page.get_by_text("Continue").click()
         for _ in range(4):
             page.get_by_text("Next").first.wait_for(timeout=10000)
@@ -153,7 +155,11 @@ def main():
         shot(page, "demo-5d-home-feed", settle=1)
         page.get_by_role("button", name="Record", exact=True).last.click()
         page.get_by_role("button", name="Start Walk").wait_for(timeout=20000)
+        page.get_by_role("radio", name="Orange").click()
+        page.locator('[aria-checked="true"][aria-label="Orange"]').wait_for(timeout=10000)
         shot(page, "demo-5e-record", settle=2)
+        page.get_by_role("radio", name="Lime").click()
+        print("colour picker on Start works")
 
         # 4. Leaderboards: Following is the default board.
         page.goto(BASE + "/leaderboard")
@@ -205,6 +211,9 @@ def main():
         print("home feed cards (yours + people you follow):", cards)
         if cards <= 2:
             shot(page, "demo-FAIL-home-feed", settle=1)
+            st = json.loads(page.evaluate("localStorage.getItem('loop.demo.v5')") or "{}")
+            print("follows:", st.get("follows"), "| feed users:", [a["user_id"] for a in st.get("feed", [])][:20],
+                  "| rivals:", [(r["id"], r.get("sport")) for r in st.get("rivals", [])], "| anchor:", st.get("anchor"), "| lastTick:", st.get("lastTick"))
         assert cards > 2, "followed riders' activities show on Home"
         shot(page, "demo-5f-home-following", settle=2)
         # An activity from someone you follow, then their profile from the sheet.
@@ -226,7 +235,7 @@ def main():
         time.sleep(14)  # software-rendered map
         shot(page, "demo-11b-you-grid", settle=1)
         page.get_by_role("tab", name="Stats").click()
-        page.get_by_text("Your territory colour").wait_for(timeout=20000)
+        page.get_by_text("Blocked players").wait_for(timeout=20000)
         # Going public (nobody is waiting now, so no question).
         page.get_by_label("Private profile").click()
         page.get_by_text("Anyone can follow you and see your walks.").wait_for(timeout=10000)
@@ -235,6 +244,38 @@ def main():
         shot(page, "demo-11c-you-stats", settle=1)
         print("privacy switch and follow link work")
         print("demo loop button gone:", page.get_by_text("Demo loop").count() == 0, "| for real gone:", page.get_by_text("For real").count() == 0)
+
+        # 6. Safety: report and block a player, unblock, then delete the account.
+        page.goto(BASE + "/search")
+        page.get_by_label("Search people").fill("kees")
+        page.get_by_role("button", name="Open kees.cycles’s profile").click()
+        page.get_by_role("button", name="More options for kees.cycles").click()
+        shot(page, "demo-12-profile-menu", settle=1)
+        page.get_by_text("Report kees.cycles").first.click()
+        page.get_by_role("radio", name="Cheating, like driving").click()
+        shot(page, "demo-12b-report", settle=1)
+        page.get_by_role("button", name="Send report").click()
+        page.get_by_text(re.compile(r"Good (morning|afternoon|evening)|Home|Latest walks")).first.wait_for(timeout=20000)
+        page.goto(BASE + "/search")
+        page.get_by_label("Search people").fill("kees")
+        time.sleep(2)
+        shot(page, "demo-12x-search-after-block", settle=0.5)
+        page.get_by_text("No one called").wait_for(timeout=10000)
+        page.goto(BASE + "/blocked")
+        page.get_by_text("kees.cycles").wait_for(timeout=10000)
+        shot(page, "demo-12c-blocked", settle=1)
+        page.get_by_role("button", name="Unblock").click()
+        page.get_by_text("You haven’t blocked anyone.").wait_for(timeout=10000)
+        print("report, block and unblock work")
+        page.goto(BASE + "/delete-account")
+        page.get_by_label("Type your name to confirm").fill("test_rider")
+        shot(page, "demo-13-delete", settle=1)
+        page.get_by_role("button", name="Delete my account").click()
+        page.get_by_label("Year you were born").wait_for(timeout=30000)
+        print("delete account starts over")
+        page.goto(BASE + "/privacy")
+        page.get_by_text("What LOOP keeps").wait_for(timeout=20000)
+        shot(page, "demo-14-privacy", settle=1)
 
         check_install(browser)
         browser.close()

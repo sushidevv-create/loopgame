@@ -86,6 +86,10 @@ type State = {
   /** Your profile is private unless you switch it off. */
   myPrivate?: boolean;
   followCode?: string;
+  /** Players you blocked. */
+  blocks?: string[];
+  reports?: { id: string; reason: string; note: string; at: string }[];
+  birthYear?: number;
   /** Computer riders' recent activities, for the Home feed. */
   feed?: DemoActivity[];
   feedback: { message: string; context: FeedbackContext; at: string }[];
@@ -320,7 +324,7 @@ function setAnchor(s: State, at: { lat: number; lng: number }) {
 
 /** One rival rides (or runs) a loop — sometimes right through your territory. */
 function rivalMove(s: State): boolean {
-  if (!s.anchor || Math.random() < 0.3) return false;
+  if (!s.anchor) return false;
   const sport = pick(OPEN_SPORTS); // only games open in the app
   const counts = holdings(s, sport);
   // Riders you follow ride more (and a bit past the cap), so your Home feed keeps moving.
@@ -329,7 +333,10 @@ function rivalMove(s: State): boolean {
   const active = rivalsOf(s, sport).filter((r) => (counts.get(r.id) ?? 0) < cap(r.id));
   if (!active.length) return false;
   const yours = active.filter((r) => followed.has(r.id));
-  const r = yours.length && Math.random() < 0.5 ? pick(yours) : pick(active);
+  // Until someone you follow has walked, they go first, so Home never stays empty for long.
+  const quiet = yours.length > 0 && !(s.feed ?? []).some((a) => followed.has(a.user_id));
+  if (!quiet && Math.random() < 0.3) return false;
+  const r = yours.length && (quiet || Math.random() < 0.5) ? pick(yours) : pick(active);
   const { r: [a, b], roam } = SCALE[sport];
   const mine = Object.values(s.hexes[sport]).filter((h) => h.owner === DEMO_ME);
   const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), a) : offset(s.anchor, roam);
@@ -549,6 +556,7 @@ function statusOf(s: State, from: string, to: string): FollowStatus {
 }
 
 function canSee(s: State, id: string) {
+  if (blocked(s, id)) return false;
   return id === DEMO_ME || !isPrivate(s, id) || statusOf(s, DEMO_ME, id) === 'accepted';
 }
 
@@ -557,10 +565,12 @@ function row(s: State, id: string): RiderRow | null {
   return who ? { id, username: who.username, color: who.color, my_status: statusOf(s, DEMO_ME, id), is_private: isPrivate(s, id) } : null;
 }
 
+const blocked = (s: State, id: string) => (s.blocks ?? []).includes(id);
+
 export async function getRider(id: string): Promise<Rider | null> {
   const s = await load();
   const who = riderOf(s, id);
-  if (!who) return null;
+  if (!who || blocked(s, id)) return null;
   const fs = follows(s);
   return {
     id,
@@ -586,7 +596,7 @@ export async function searchRiders(q: string): Promise<RiderRow[]> {
   const t = q.trim().toLowerCase();
   if (t.length < 2) return [];
   return s.rivals
-    .filter((r) => r.username.toLowerCase().includes(t))
+    .filter((r) => r.username.toLowerCase().includes(t) && !blocked(s, r.id))
     .slice(0, 20)
     .flatMap((r) => row(s, r.id) ?? []);
 }
@@ -613,7 +623,7 @@ export async function getFollowRequests(): Promise<FollowRequest[]> {
 export async function followRider(id: string): Promise<FollowStatus> {
   const s = await load();
   if (id === DEMO_ME) throw new Error('You can’t follow yourself.');
-  if (!riderOf(s, id)) throw new Error('Rider not found.');
+  if (!riderOf(s, id) || blocked(s, id)) throw new Error('Player not found.');
   const fs = follows(s);
   if (!fs.some((f) => f.from === DEMO_ME && f.to === id)) {
     fs.push({ from: DEMO_ME, to: id, status: isPrivate(s, id) ? 'pending' : 'accepted', at: Date.now() });
@@ -689,6 +699,55 @@ export async function followByCode(code: string) {
     changed();
   }
   return { id, username: riderOf(s, id)!.username };
+}
+
+// ---------------------------------------------------------------------------
+// Safety
+// ---------------------------------------------------------------------------
+
+export async function setBirthYear(year: number) {
+  const now = new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 1900 || year > now) throw new Error('Enter the year you were born.');
+  if (now - year < 13) throw new Error('LOOP is for people 13 and older.');
+  const s = await load();
+  s.birthYear = year;
+  await saveNow();
+}
+
+export async function blockRider(id: string) {
+  const s = await load();
+  if (id === DEMO_ME) throw new Error('You can’t block yourself.');
+  if (!riderOf(s, id)) throw new Error('Player not found.');
+  if (!blocked(s, id)) s.blocks = [id, ...(s.blocks ?? [])];
+  s.follows = follows(s).filter((f) => !((f.from === DEMO_ME && f.to === id) || (f.from === id && f.to === DEMO_ME)));
+  await saveNow();
+}
+
+export async function unblockRider(id: string) {
+  const s = await load();
+  s.blocks = (s.blocks ?? []).filter((b) => b !== id);
+  await saveNow();
+}
+
+export async function getBlocks() {
+  const s = await load();
+  return (s.blocks ?? []).flatMap((id) => {
+    const who = riderOf(s, id);
+    return who ? [{ id, username: who.username, color: who.color }] : [];
+  });
+}
+
+export async function reportRider(id: string, reason: string, note: string, alsoBlock: boolean) {
+  const s = await load();
+  if (!riderOf(s, id)) throw new Error('Player not found.');
+  s.reports = [{ id, reason, note, at: new Date().toISOString() }, ...(s.reports ?? [])].slice(0, 50);
+  await saveNow();
+  if (alsoBlock) await blockRider(id);
+}
+
+/** Demo: "deleting" your account starts the demo over on this phone. */
+export async function deleteMyAccount() {
+  await resetDemo();
 }
 
 /** You plus riders you follow who play this game. */

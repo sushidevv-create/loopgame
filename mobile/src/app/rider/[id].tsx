@@ -3,10 +3,11 @@ import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-rou
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityCard } from '../../components/ActivityCard';
-import { LockIcon } from '../../components/Icons';
+import { BlockIcon, FlagIcon, LockIcon } from '../../components/Icons';
+import { Sheet } from '../../components/Sheet';
 import { RiderHeader } from '../../components/RiderHeader';
 import { Body, Muted } from '../../components/ui';
-import { followRider, getRider, getRiderActivities, unfollowRider, type FeedItem, type Rider } from '../../lib/api';
+import { blockRider, followRider, getRider, getRiderActivities, unfollowRider, type FeedItem, type Rider } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
 import { confirm, notify } from '../../lib/dialog';
 import { C, F } from '../../lib/theme';
@@ -22,6 +23,7 @@ export default function RiderScreen() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [menu, setMenu] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -50,7 +52,7 @@ export default function RiderScreen() {
     if (!rider) return;
     if (rider.my_status !== 'none') {
       const what = rider.my_status === 'pending' ? 'Cancel your request?' : `Unfollow ${rider.username}?`;
-      const note = rider.my_status === 'pending' ? 'You can ask again later.' : rider.is_private ? 'Their profile is private: you’ll need to ask again to see their wides.' : 'Their rides leave your Home feed.';
+      const note = rider.my_status === 'pending' ? 'You can ask again later.' : rider.is_private ? 'Their profile is private: you’ll need to ask again to see their walks.' : 'Their walks leave your Home feed.';
       if (!(await confirm(what, note, rider.my_status === 'pending' ? 'Cancel request' : 'Unfollow', true))) return;
     }
     setBusy(true);
@@ -65,13 +67,33 @@ export default function RiderScreen() {
     }
   }
 
+  async function block() {
+    if (!rider) return;
+    setMenu(false);
+    if (!(await confirm(`Block ${rider.username}?`, 'They can’t follow you or see your walks, and you won’t see theirs. They aren’t told.', 'Block', true))) return;
+    try {
+      await blockRider(rider.id);
+      notify(`${rider.username} is blocked`, 'You can unblock them in You → Stats → Blocked players.');
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+    } catch (e) {
+      notify('Couldn’t block', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function report() {
+    if (!rider) return;
+    setMenu(false);
+    router.push({ pathname: '/report/[id]', params: { id: rider.id, name: rider.username } });
+  }
+
   if (id && me && id === me) return <Redirect href="/profile" />;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}>
         {rider ? (
-          <RiderHeader rider={rider} back busy={busy} onFollow={follow} />
+          <RiderHeader rider={rider} back busy={busy} onFollow={follow} onMore={() => setMenu(true)} />
         ) : (
           <RiderHeader
             back
@@ -101,6 +123,17 @@ export default function RiderScreen() {
           ))}
         </View>
       </ScrollView>
+      {rider ? (
+        <Sheet
+          open={menu}
+          title={rider.username}
+          onClose={() => setMenu(false)}
+          actions={[
+            { icon: <FlagIcon color={C.text} />, title: `Report ${rider.username}`, detail: 'A name, photo or behaviour. They won’t know it was you.', onPress: report },
+            { icon: <BlockIcon color={C.danger} />, title: `Block ${rider.username}`, detail: 'They can’t follow you or see your walks. You won’t see theirs.', danger: true, onPress: block },
+          ]}
+        />
+      ) : null}
     </View>
   );
 }

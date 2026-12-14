@@ -89,6 +89,15 @@ Open the Vercel address → **Get started** → sign in with the emailed code �
 **You → Share profile** and send the link to your riding chat (whoever opens it follows you). Ride a loop (≥400 m, back
 to your start) and the inside fills with your colour.
 
+## Safety and App Store basics
+
+- **Age:** onboarding asks for the year you were born; under 13 can't continue (checked again by `set_birth_year` on the server).
+- **Block and report:** the “…” on any profile. Blocking ends follows both ways and hides each player from the other (profile, search, feed, open leaderboards). Reports go to the `reports` table; read them in the Supabase dashboard (Table editor → reports).
+- **Delete account:** You → Stats → Delete account. `delete_my_account()` removes the sign-in and everything that hangs off it.
+- **Privacy policy:** `/privacy` (works signed out). Use `https://loopgame-public.vercel.app/privacy` in App Store Connect.
+- **Sign in with Apple:** iPhone app only (`lib/appleSignIn.tsx`). Needs the Apple provider switched on in Supabase with the bundle ID `com.loopgame.app` as a client ID.
+- **Colour:** picked on the Start screen and remembered; all your hexes use your current colour.
+
 ## Game rules
 
 | Rule | Value | Code |

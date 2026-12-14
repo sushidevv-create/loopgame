@@ -47,14 +47,14 @@ export function Button({
   label: string;
   onPress: () => void;
   /** record = lime, only for starting a ride. primary = white, for everything else. */
-  variant?: 'record' | 'primary' | 'secondary';
+  variant?: 'record' | 'primary' | 'secondary' | 'danger';
   icon?: ReactNode;
   busy?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const filled = variant !== 'secondary';
-  const ink = variant === 'record' ? C.accentInk : variant === 'primary' ? C.actionInk : C.text;
+  const ink = variant === 'record' || variant === 'danger' ? C.accentInk : variant === 'primary' ? C.actionInk : C.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -63,8 +63,9 @@ export function Button({
       disabled={disabled || busy}
       style={({ pressed }) => [
         s.button,
-        variant === 'record' ? s.buttonRecord : filled ? s.buttonPrimary : s.buttonSecondary,
-        (pressed || disabled) && { opacity: 0.7 },
+        variant === 'record' ? s.buttonRecord : variant === 'danger' ? { backgroundColor: C.danger } : filled ? s.buttonPrimary : s.buttonSecondary,
+        pressed && { opacity: 0.7 },
+        disabled && { opacity: 0.4 },
         style,
       ]}
     >

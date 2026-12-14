@@ -1,15 +1,15 @@
-// First-run flow: name + colour → how the game works → riding setup → location.
+// First-run flow: name + age → how the game works → riding setup → location.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
 import { ClockIcon, FootIcon, LocateIcon, TrophyIcon } from '../components/Icons';
 import { Body, Button, Display } from '../components/ui';
-import { followPreview, updateProfile } from '../lib/api';
+import { followPreview, setBirthYear, updateProfile } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getPendingInvite } from '../lib/invite';
 import { requestPermission } from '../lib/location';
-import { C, F, GAME, PALETTE, POINTS } from '../lib/theme';
+import { C, F, GAME, POINTS } from '../lib/theme';
 
 const STEPS = ['name', 'capture', 'steal', 'score', 'setup', 'location'] as const;
 type Step = (typeof STEPS)[number];
@@ -18,7 +18,7 @@ export default function Onboarding() {
   const { profile, setProfile } = useAuth();
   const [step, setStep] = useState<Step>('name');
   const [name, setName] = useState('');
-  const [color, setColor] = useState(profile?.color ?? PALETTE[0].hex);
+  const [year, setYear] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
@@ -41,9 +41,20 @@ export default function Onboarding() {
       setError('3–20 letters, numbers, dots, dashes or underscores. No spaces.');
       return;
     }
+    const y = Number(year);
+    const now = new Date().getFullYear();
+    if (!/^\d{4}$/.test(year.trim()) || y < 1900 || y > now) {
+      setError('Enter the year you were born, like 1996.');
+      return;
+    }
+    if (now - y < 13) {
+      setError('LOOP is for people 13 and older.');
+      return;
+    }
     setBusy(true);
     try {
-      await updateProfile(profile.id, { username: n, color });
+      await updateProfile(profile.id, { username: n });
+      await setBirthYear(y);
       next();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -70,7 +81,7 @@ export default function Onboarding() {
     try {
       await updateProfile(profile.id, { onboarded: true });
       // Flipping this switches the app to the map (and follows whoever's link brought you here).
-      setProfile({ ...profile, username: name.trim() || profile.username, color, onboarded: true });
+      setProfile({ ...profile, username: name.trim() || profile.username, onboarded: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -89,12 +100,12 @@ export default function Onboarding() {
         {step === 'name' ? (
           <Section
             title={inviter ? `Welcome! ${inviter} invited you` : 'Welcome'}
-            text="Pick the name and colour other players see on the map and the leaderboard."
+            text="Pick the name other players see on the map and the leaderboard. You’ll choose your colour when you start a walk."
           >
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="your_rider_name"
+              placeholder="your_name"
               placeholderTextColor={C.muted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -103,21 +114,18 @@ export default function Onboarding() {
               accessibilityLabel="Your name"
               onSubmitEditing={saveName}
             />
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              {PALETTE.map((p) => {
-                const on = p.hex === color;
-                return (
-                  <Pressable
-                    key={p.hex}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${p.name} territory colour`}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setColor(p.hex)}
-                    style={[st.swatch, { backgroundColor: p.hex }, on && st.swatchOn]}
-                  />
-                );
-              })}
-            </View>
+            <TextInput
+              value={year}
+              onChangeText={(t) => setYear(t.replace(/[^0-9]/g, ''))}
+              placeholder="Year you were born"
+              placeholderTextColor={C.muted}
+              keyboardType="number-pad"
+              maxLength={4}
+              style={st.input}
+              accessibilityLabel="Year you were born"
+              onSubmitEditing={saveName}
+            />
+            <Body style={{ color: C.muted, fontSize: 14, lineHeight: 19 }}>LOOP is for people 13 and older. If you’re under 18, your profile starts private.</Body>
             {error ? <Body style={{ color: C.danger }}>{error}</Body> : null}
             <Button label="Continue" onPress={saveName} busy={busy} />
           </Section>
@@ -224,8 +232,6 @@ const st = StyleSheet.create({
     ...F.bodyMedium,
     fontSize: 17,
   },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
-  swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
   scene: { alignItems: 'center', paddingVertical: 8, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   card: { gap: 14, padding: 16, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
 });

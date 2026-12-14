@@ -5,6 +5,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Muted } from '../components/ui';
 import { followPreview } from '../lib/api';
+import { AppleButton, appleSignInAvailable, signInWithApple } from '../lib/appleSignIn';
 import { signInWithGoogle, takeSignInError } from '../lib/auth';
 import { notify } from '../lib/dialog';
 import { getPendingInvite } from '../lib/invite';
@@ -16,6 +17,23 @@ const GOOGLE = Platform.OS === 'web';
 export default function Welcome() {
   const [invite, setInvite] = useState<{ username: string; color: string; followers: number } | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [apple, setApple] = useState(false);
+  const [appleBusy, setAppleBusy] = useState(false);
+
+  useEffect(() => {
+    appleSignInAvailable().then(setApple);
+  }, []);
+
+  async function appleSignIn() {
+    setAppleBusy(true);
+    try {
+      await signInWithApple(); // the app moves on by itself once signed in
+    } catch (e) {
+      notify('Couldn’t sign in with Apple', e instanceof Error ? e.message : String(e));
+    } finally {
+      setAppleBusy(false);
+    }
+  }
 
   useEffect(() => {
     const err = takeSignInError();
@@ -70,7 +88,7 @@ export default function Welcome() {
                 <View key={c} style={[st.dotAvatar, { backgroundColor: c, marginLeft: i ? -10 : 0 }]} />
               ))}
             </View>
-            <Text style={st.headline}>Walk it. Own it.</Text>
+            <Text style={st.headline}>Make your move.</Text>
             <Body style={st.lede}>Every hexagon you walk through becomes yours. Close a loop to take everything inside. Hold the most ground by midnight to win the day.</Body>
 
             {invite ? (
@@ -82,17 +100,23 @@ export default function Welcome() {
             ) : null}
 
             <View style={{ gap: 10, alignSelf: 'stretch', marginTop: 6 }}>
+              {apple ? <AppleButton onPress={appleBusy ? () => {} : appleSignIn} /> : null}
               {GOOGLE ? (
-                <>
-                  <Button label="Continue with Google" variant="record" onPress={google} busy={googleBusy} style={st.cta} />
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
-                    <Text style={st.altText}>Use email instead</Text>
-                  </Pressable>
-                </>
+                <Button label="Continue with Google" variant="record" onPress={google} busy={googleBusy} style={st.cta} />
+              ) : null}
+              {apple || GOOGLE ? (
+                <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
+                  <Text style={st.altText}>Use email instead</Text>
+                </Pressable>
               ) : (
                 <Button label="Get started" variant="record" onPress={() => router.push('/login')} style={st.cta} />
               )}
-              <Muted style={{ textAlign: 'center' }}>Free. Works in your phone’s browser, no app store needed.</Muted>
+              <Muted style={{ textAlign: 'center' }}>
+                Free. For ages 13 and up.{' '}
+                <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
+                  Privacy
+                </Text>
+              </Muted>
             </View>
           </View>
         </ScrollView>

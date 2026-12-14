@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Body, Display, Muted } from './ui';
 import { useRoundCountdown } from '../hooks/useCountdown';
-import { getFollowingSeason, getFollowingToday, getSeasonLeaderboard, getTodayLeaderboard, type LeaderRow, type SeasonRow } from '../lib/api';
+import { getBlocks, getFollowingSeason, getFollowingToday, getSeasonLeaderboard, getTodayLeaderboard, type LeaderRow, type SeasonRow } from '../lib/api';
 import { SportSwitch } from './SportSwitch';
 import { useUserId } from '../lib/auth';
 import { SPORTS, useSport } from '../lib/sport';
@@ -72,8 +72,11 @@ export function LeaderboardView() {
         setRows(data);
         return;
       }
+      // Players you blocked drop out of the open boards (they keep their rank numbers).
+      const blocked = new Set((await getBlocks().catch(() => [])).map((b) => b.id));
+      const visible = <T extends { user_id: string }>(xs: T[]) => xs.filter((x) => !blocked.has(x.user_id));
       if (period === 'season') {
-        const data = await getSeasonLeaderboard(sport);
+        const data = visible(await getSeasonLeaderboard(sport));
         setRiders(data.length);
         setRows(toSeasonRows(data));
         return;
@@ -88,8 +91,9 @@ export function LeaderboardView() {
         }
         near = { lat: fix.lat, lng: fix.lng };
       }
-      const data = await getTodayLeaderboard(near, sport);
-      setRiders(data[0]?.riders ?? 0);
+      const all = await getTodayLeaderboard(near, sport);
+      const data = visible(all);
+      setRiders(all[0]?.riders ?? 0);
       setRows(toTodayRows(data, s === 'global'));
     } catch (e) {
       setNote(e instanceof Error ? e.message : 'Could not load the leaderboard.');

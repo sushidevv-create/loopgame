@@ -298,3 +298,48 @@ test("followers: public profiles, follow links and the following board", async (
   await denied(as(db, "anon", "", "select * from get_following_today()"));
   await denied(as(db, "anon", "", `select * from follow_by_code('${club.code}')`));
 });
+
+test("safety: age check, block, report and delete account", async () => {
+  const db = await setup();
+  const C = "33333333-3333-3333-3333-333333333333";
+  await db.exec(`insert into auth.users values ('${C}'); update profiles set onboarded = true;`);
+  // Age: 13 and older only.
+  const year = new Date().getUTCFullYear();
+  await assert.rejects(as(db, "authenticated", A, `select set_birth_year(${year - 10})`), /13 and older/);
+  await as(db, "authenticated", A, `select set_birth_year(${year - 30})`);
+  assert.equal((await db.query(`select birth_year from profiles where id = '${A}'`)).rows[0].birth_year, year - 30);
+  await denied(as(db, "authenticated", A, "update profiles set birth_year = 2000"));
+  // A public rider B; A follows B. Blocking ends the follow and hides each from the other.
+  await as(db, "authenticated", B, "select set_private(false)");
+  await db.exec(`insert into rides (user_id, status, ended_at) values ('${B}', 'finished', now())`);
+  await as(db, "authenticated", A, `select follow_user('${B}')`);
+  await as(db, "authenticated", B, `select block_user('${A}')`);
+  assert.equal((await db.query("select count(*)::int as n from follows")).rows[0].n, 0);
+  assert.equal((await as(db, "authenticated", A, `select * from get_rider('${B}')`)).length, 0);
+  assert.equal((await as(db, "authenticated", B, `select * from get_rider('${A}')`)).length, 0);
+  assert.equal((await as(db, "authenticated", A, `select * from get_rider_activities('${B}')`)).length, 0);
+  const nameB = (await db.query(`select username from profiles where id = '${B}'`)).rows[0].username;
+  assert.equal((await as(db, "authenticated", A, `select * from search_riders('${nameB}')`)).length, 0);
+  await assert.rejects(as(db, "authenticated", A, `select follow_user('${B}')`), /not found/);
+  const code = (await as(db, "authenticated", B, "select get_my_follow_code() as c"))[0].c;
+  await assert.rejects(as(db, "authenticated", A, `select * from follow_by_code('${code}')`), /doesn’t work/);
+  // C still sees B; only the blocker lists the block; unblocking restores the profile.
+  assert.equal((await as(db, "authenticated", C, `select * from get_rider_activities('${B}')`)).length, 1);
+  assert.equal((await as(db, "authenticated", B, "select * from get_blocks()"))[0].id, A);
+  assert.equal((await as(db, "authenticated", A, "select * from get_blocks()")).length, 0);
+  await as(db, "authenticated", B, `select unblock_user('${A}')`);
+  assert.equal((await as(db, "authenticated", A, `select * from get_rider('${B}')`)).length, 1);
+  // Reports are write-only for players; reporting can also block.
+  await as(db, "authenticated", C, `select report_user('${A}', 'name', 'rude name', true)`);
+  assert.equal((await db.query("select reason, reported_name is not null as named from reports")).rows[0].reason, "name");
+  assert.equal((await as(db, "authenticated", C, "select * from get_blocks()"))[0].id, A);
+  await denied(as(db, "authenticated", C, "select * from reports"));
+  await denied(as(db, "authenticated", C, "select * from blocks"));
+  await assert.rejects(as(db, "authenticated", C, `select report_user('${A}', 'nonsense')`));
+  await denied(as(db, "anon", "", `select report_user('${A}', 'name')`));
+  // Delete account removes the player and their rides, follows and blocks.
+  await as(db, "authenticated", B, "select delete_my_account()");
+  assert.equal((await db.query(`select count(*)::int as n from profiles where id = '${B}'`)).rows[0].n, 0);
+  assert.equal((await db.query(`select count(*)::int as n from rides where user_id = '${B}'`)).rows[0].n, 0);
+  await denied(as(db, "anon", "", "select delete_my_account()"));
+});

@@ -79,6 +79,9 @@ function Root() {
         <Stack.Screen name="rider/[id]" />
         <Stack.Screen name="follows" />
         <Stack.Screen name="search" />
+        <Stack.Screen name="report/[id]" />
+        <Stack.Screen name="blocked" />
+        <Stack.Screen name="delete-account" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !onboarded} redirectTo={signedIn ? '(tabs)' : 'welcome'}>
         <Stack.Screen name="onboarding" />
@@ -88,6 +91,7 @@ function Root() {
         <Stack.Screen name="login" />
       </Stack.Protected>
       <Stack.Screen name="join/[code]" />
+      <Stack.Screen name="privacy" />
     </Stack>
   );
 }

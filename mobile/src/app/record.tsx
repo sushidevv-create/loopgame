@@ -1,4 +1,4 @@
-// Record: full-screen map, pick Bike or On foot, one big Start button.
+// Record: full-screen map, pick your colour (remembered), one big Start button.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -8,15 +8,19 @@ import type { GameMapHandle } from '../components/GameMap.types';
 import { BikeIcon, CloseIcon, FootIcon } from '../components/Icons';
 import { Muted } from '../components/ui';
 import { useHexes } from '../hooks/useHexes';
-import { useUserId } from '../lib/auth';
+import { updateProfile } from '../lib/api';
+import { useAuth, useUserId } from '../lib/auth';
+import { notify } from '../lib/dialog';
 import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
 import { currentPosition } from '../lib/location';
 import { SPORT_LABEL, SPORTS, useSport } from '../lib/sport';
-import { C, F } from '../lib/theme';
+import { C, F, PALETTE } from '../lib/theme';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../lib/types';
 
 export default function RecordScreen() {
   const me = useUserId();
+  const { profile, setProfile } = useAuth();
+  const color = profile?.color ?? PALETTE[0].hex;
   const { sport, setSport } = useSport();
   const map = useRef<GameMapHandle>(null);
   const [region, setRegion] = useState<MapRegion | null>(null);
@@ -37,6 +41,19 @@ export default function RecordScreen() {
     };
   }, []);
 
+  // Your colour is saved straight away and used for all your hexes, today's included.
+  async function pickColor(hex: string) {
+    if (!profile || hex === profile.color) return;
+    const before = profile;
+    setProfile({ ...profile, color: hex });
+    try {
+      await updateProfile(profile.id, { color: hex });
+    } catch (e) {
+      setProfile(before);
+      notify('Couldn’t change your colour', e instanceof Error ? e.message : String(e));
+    }
+  }
+
   const start = () => router.replace({ pathname: '/ride', params: { sport } });
 
   return (
@@ -48,7 +65,7 @@ export default function RecordScreen() {
         initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD}
         onRegionChange={setRegion}
         user={here}
-        bottomInset={250}
+        bottomInset={340}
       />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
@@ -77,6 +94,28 @@ export default function RecordScreen() {
             );
           })}
         </View> : null}
+        <View style={st.colours}>
+          <View style={st.colourHead}>
+            <Text style={st.colourLabel}>Your colour</Text>
+            <Muted>All your hexes use it</Muted>
+          </View>
+          <View style={st.swatches} accessibilityRole="radiogroup" accessibilityLabel="Your colour">
+            {PALETTE.map((p) => {
+              const on = p.hex.toLowerCase() === color.toLowerCase();
+              return (
+                <Pressable
+                  key={p.hex}
+                  accessibilityRole="radio"
+                  accessibilityLabel={p.name}
+                  accessibilityState={{ checked: on }}
+                  aria-checked={on}
+                  onPress={() => pickColor(p.hex)}
+                  style={[st.swatch, { backgroundColor: p.hex }, on && st.swatchOn]}
+                />
+              );
+            })}
+          </View>
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Start ${SPORT_LABEL[sport]}`} onPress={start} style={st.go}>
           <Text style={st.goText}>Start</Text>
         </Pressable>
@@ -107,6 +146,12 @@ const st = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
   },
+  colours: { alignSelf: 'stretch', gap: 10 },
+  colourHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  colourLabel: { ...F.bodySemi, fontSize: 15, color: C.textSoft },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
+  swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
   pills: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   pill: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   pillOn: { backgroundColor: C.action, borderColor: C.action },

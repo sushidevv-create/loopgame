@@ -151,3 +151,24 @@ export const HexIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
     <Path d="M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3z" />
   </Svg>
 );
+
+export const MoreIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={5} cy={12} r={1.4} />
+    <Circle cx={12} cy={12} r={1.4} />
+    <Circle cx={19} cy={12} r={1.4} />
+  </Svg>
+);
+
+export const FlagIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M5 21V4h11l-2 4 2 4H5" />
+  </Svg>
+);
+
+export const BlockIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={12} cy={12} r={9} />
+    <Path d="M5.6 5.6l12.8 12.8" />
+  </Svg>
+);

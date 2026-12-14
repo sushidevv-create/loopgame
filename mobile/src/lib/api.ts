@@ -284,3 +284,43 @@ export function describeEvent(e: CaptureEvent): { title: string; detail: string 
   if (e.type === 'too_big') return { title: 'Loop too big', detail: `${e.areaKm2} km² — the limit is 3 km²` };
   return { title: 'Loop too small', detail: 'Walk a wider loop to capture hexes' };
 }
+
+// ---------------------------------------------------------------------------
+// Safety: age, block, report, delete account
+// ---------------------------------------------------------------------------
+
+export type ReportReason = 'name' | 'harassment' | 'cheating' | 'location' | 'other';
+
+/** Saves the year you were born. LOOP is for people 13 and older; the server refuses younger. */
+export async function setBirthYear(year: number) {
+  if (DEMO) return (await demo()).setBirthYear(year);
+  unwrap(await supabase.rpc('set_birth_year', { p_year: year }));
+}
+
+/** Blocking ends any follow between you, and hides each of you from the other. */
+export async function blockRider(id: string) {
+  if (DEMO) return (await demo()).blockRider(id);
+  unwrap(await supabase.rpc('block_user', { p_user: id }));
+}
+
+export async function unblockRider(id: string) {
+  if (DEMO) return (await demo()).unblockRider(id);
+  unwrap(await supabase.rpc('unblock_user', { p_user: id }));
+}
+
+export async function getBlocks(): Promise<{ id: string; username: string; color: string }[]> {
+  if (DEMO) return (await demo()).getBlocks();
+  return (unwrap(await supabase.rpc('get_blocks')) ?? []) as { id: string; username: string; color: string }[];
+}
+
+export async function reportRider(id: string, reason: ReportReason, note: string, alsoBlock: boolean) {
+  if (DEMO) return (await demo()).reportRider(id, reason, note, alsoBlock);
+  unwrap(await supabase.rpc('report_user', { p_user: id, p_reason: reason, p_note: note || null, p_block: alsoBlock }));
+}
+
+/** Deletes your account and everything in it, then signs you out. */
+export async function deleteMyAccount() {
+  if (DEMO) return (await demo()).deleteMyAccount();
+  unwrap(await supabase.rpc('delete_my_account'));
+  await supabase.auth.signOut({ scope: 'local' });
+}

@@ -34,7 +34,7 @@ import { confirm as ask, notify } from '../../lib/dialog';
 import { km } from '../../lib/geo';
 import { currentPosition } from '../../lib/location';
 import { SPORT_LABEL, SPORTS, useSport } from '../../lib/sport';
-import { C, F, PALETTE } from '../../lib/theme';
+import { C, F } from '../../lib/theme';
 import { loadTrails } from '../../lib/trails';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
 import { useTabBarSpace } from '../../components/TabBar';
@@ -87,19 +87,6 @@ export default function YouScreen() {
       load();
     }, [load]),
   );
-
-  async function pickColor(hex: string) {
-    if (!me || !profile) return;
-    const before = profile.color;
-    setProfile({ ...profile, color: hex });
-    try {
-      await updateProfile(me, { color: hex });
-      auth.setProfile({ ...profile, color: hex });
-    } catch (e) {
-      setProfile({ ...profile, color: before });
-      notify('Could not change colour', e instanceof Error ? e.message : String(e));
-    }
-  }
 
   async function saveName() {
     if (!me || !profile) return;
@@ -264,25 +251,6 @@ export default function YouScreen() {
               <StatCard label="Hexes captured" value={String(stats?.season_hexes ?? 0)} />
             </View>
 
-            <View style={{ gap: 10 }}>
-              <Body style={st.sectionTitle}>Your territory colour</Body>
-              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                {PALETTE.map((p) => {
-                  const on = p.hex.toLowerCase() === color.toLowerCase();
-                  return (
-                    <Pressable
-                      key={p.hex}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${p.name} territory colour`}
-                      accessibilityState={{ selected: on }}
-                      onPress={() => pickColor(p.hex)}
-                      style={[st.swatch, { backgroundColor: p.hex }, on && st.swatchOn]}
-                    />
-                  );
-                })}
-              </View>
-            </View>
-
             <View style={st.setting}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Body style={{ ...F.bodySemi }}>Private profile</Body>
@@ -320,8 +288,22 @@ export default function YouScreen() {
               )}
             </View>
 
+            <View style={st.links}>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/blocked')} style={st.linkRow}>
+                <Text style={st.linkText}>Blocked players</Text>
+              </Pressable>
+              <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} style={[st.linkRow, { borderTopWidth: 1, borderColor: C.border }]}>
+                <Text style={st.linkText}>Privacy</Text>
+              </Pressable>
+            </View>
+
             <InstallCard />
-            {DEMO ? null : <Button label="Sign out" variant="secondary" onPress={signOutOrReset} />}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {DEMO ? null : <Button label="Sign out" variant="secondary" onPress={signOutOrReset} style={{ flex: 1 }} />}
+              <Pressable accessibilityRole="button" onPress={() => router.push('/delete-account')} style={st.deleteBtn}>
+                <Text style={{ ...F.bodyBold, fontSize: 17, color: C.danger }}>Delete account</Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
         </View>
@@ -426,6 +408,8 @@ const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: { flexBasis: '47%', flexGrow: 1, padding: 14, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   sectionTitle: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
-  swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
+  links: { borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  linkRow: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 16 },
+  linkText: { ...F.bodySemi, fontSize: 17, color: C.text },
+  deleteBtn: { flex: 1, minHeight: 52, borderRadius: 28, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
 });
