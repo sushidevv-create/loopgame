@@ -20,12 +20,12 @@ export const inviteUrl = (code: string) => `${siteUrl()}/join/${code}`;
 /** Opens the phone's share sheet with your "follow me" link, or copies it where sharing isn't available. */
 export async function shareProfile(username: string, code: string): Promise<'shared' | 'copied'> {
   const url = inviteUrl(code);
-  const text = `Follow ${username} on LOOP — ride loops, capture the map: ${url}`;
+  const text = `Follow ${username} on LOOP. Walk loops, capture the map: ${url}`;
   if (Platform.OS === 'web') {
     const nav = typeof navigator !== 'undefined' ? navigator : undefined;
     if (nav?.share) {
       try {
-        await nav.share({ title: `Follow ${username} on LOOP`, text: `Follow ${username} on LOOP — ride loops, capture the map.`, url });
+        await nav.share({ title: `Follow ${username} on LOOP`, text: `Follow ${username} on LOOP. Walk loops, capture the map.`, url });
         return 'shared';
       } catch {
         // cancelled or not allowed: fall back to copying

@@ -1,19 +1,47 @@
-// A ride's trail drawn as a small map: lime line on a dark hex-dot background, start triangle.
+// A walk's trail drawn as a small territory map: a hexagon grid, the hexagons along the trail
+// (and inside a closed loop) filled in the player's colour, the trail on top, start triangle, end dot.
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Defs, Path, Pattern, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Polyline, Rect } from 'react-native-svg';
 import { C } from '../lib/theme';
 import type { LatLng } from '../lib/types';
 
-type Props = { points: LatLng[] | null | undefined; height?: number; color?: string };
+type Props = { points: LatLng[] | null | undefined; height?: number; color?: string; radius?: number };
 
-const PAD = 18;
+const PAD = 26;
 const W = 340; // viewBox width; the SVG scales to the card
+const R = 11; // hexagon radius in viewBox units
 
-export function TrailThumb({ points, height = 170, color = C.accent }: Props) {
+const hex = (cx: number, cy: number, r: number) => {
+  let d = '';
+  for (let k = 0; k < 6; k++) {
+    const a = (Math.PI / 3) * k;
+    d += `${k ? 'L' : 'M'}${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
+  }
+  return d + 'Z';
+};
+
+function inside(x: number, y: number, poly: readonly (readonly [number, number])[]) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+export function TrailThumb({ points, height = 170, color = C.accent, radius = 16 }: Props) {
   const H = Math.round((W * height) / 340);
-  const shape = useMemo(() => {
-    if (!points || points.length < 2) return null;
+  const drawn = useMemo(() => {
+    const dx = R * 1.5;
+    const dy = R * Math.sqrt(3);
+    const centres: [number, number][] = [];
+    for (let col = -1; col * dx < W + R; col++) {
+      for (let row = -1; row * dy < H + dy; row++) centres.push([col * dx, row * dy + (col % 2 ? dy / 2 : 0)]);
+    }
+    const grid = centres.map(([x, y]) => hex(x, y, R - 1)).join('');
+    if (!points || points.length < 2) return { grid, fill: '', shape: null };
     const cos = Math.cos((points[0].latitude * Math.PI) / 180);
     const xs = points.map((p) => p.longitude * cos);
     const ys = points.map((p) => -p.latitude);
@@ -22,31 +50,38 @@ export function TrailThumb({ points, height = 170, color = C.accent }: Props) {
     const scale = Math.min((W - PAD * 2) / Math.max(maxX - minX, span * 0.2), (H - PAD * 2) / Math.max(maxY - minY, span * 0.2));
     const ox = (W - (maxX - minX) * scale) / 2, oy = (H - (maxY - minY) * scale) / 2;
     const pts = xs.map((x, i) => [ox + (x - minX) * scale, oy + (ys[i] - minY) * scale] as const);
-    return { line: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '), start: pts[0], end: pts[pts.length - 1] };
+    const [sx, sy] = pts[0];
+    const [ex, ey] = pts[pts.length - 1];
+    const closed = Math.hypot(ex - sx, ey - sy) < 24;
+    // Every few points is enough to find the hexagons the trail passes through.
+    const step = Math.max(1, Math.floor(pts.length / 240));
+    const sample = pts.filter((_, i) => i % step === 0);
+    const fill = centres
+      .filter(([x, y]) => sample.some(([px, py]) => Math.hypot(px - x, py - y) < R * 0.95) || (closed && inside(x, y, pts)))
+      .map(([x, y]) => hex(x, y, R - 1.5))
+      .join('');
+    return { grid, fill, shape: { line: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '), start: pts[0], end: pts[pts.length - 1] } };
   }, [points, H]);
+  const { grid, fill, shape } = drawn;
 
   return (
-    <View style={{ height, borderRadius: 10, overflow: 'hidden', backgroundColor: '#0A0D12' }} accessible accessibilityLabel="Map of this ride">
+    <View style={{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#111316' }} accessible accessibilityLabel="Map of this walk">
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
-        <Defs>
-          <Pattern id="dots" width="14" height="12" patternUnits="userSpaceOnUse">
-            <Circle cx="3" cy="3" r="1" fill="#1E2430" />
-            <Circle cx="10" cy="9" r="1" fill="#1E2430" />
-          </Pattern>
-        </Defs>
-        <Rect width={W} height={H} fill="url(#dots)" />
+        <Rect width={W} height={H} fill="#111316" />
+        <Path d={grid} fill="none" stroke="#1F2328" strokeWidth={1} />
+        {fill ? <Path d={fill} fill={color} fillOpacity={0.22} stroke={color} strokeOpacity={0.45} strokeWidth={1} /> : null}
         {shape ? (
           <>
-            <Polyline points={shape.line} fill="none" stroke="#0A0D12" strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
+            <Polyline points={shape.line} fill="none" stroke="#111316" strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
             <Polyline points={shape.line} fill="none" stroke={color} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" />
             <Path
               d={`M ${shape.start[0]} ${shape.start[1] - 8} L ${shape.start[0] + 7} ${shape.start[1] + 5} L ${shape.start[0] - 7} ${shape.start[1] + 5} Z`}
-              fill="#0A0D12"
+              fill="#111316"
               stroke={color}
               strokeWidth={2.5}
               strokeLinejoin="round"
             />
-            <Circle cx={shape.end[0]} cy={shape.end[1]} r={5} fill={color} stroke="#0A0D12" strokeWidth={2} />
+            <Circle cx={shape.end[0]} cy={shape.end[1]} r={5} fill={color} stroke="#111316" strokeWidth={2} />
           </>
         ) : null}
       </Svg>

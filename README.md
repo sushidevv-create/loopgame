@@ -1,8 +1,9 @@
-# LOOP — territory game for cycling, running and walking
+# LOOP — territory game for walking (and, later, cycling)
 
-Every hexagon you ride, run or walk through becomes yours for the day, and closing a loop takes
+Every hexagon you walk through becomes yours for the day, and closing a loop takes
 everything inside it too.
-**Bike** and **On foot** (running and walking) are two separate games in one app, each with its own
+For now only **On foot** (walking and running) is open: `SPORTS` in `mobile/src/lib/sport.tsx`. **Bike**
+is a separate game the server and data still support; add `'bike'` back to `SPORTS` to reopen it. Each game has its own
 map, leaderboards and season points. Ride through or loop around a rival's
 ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
 season. Follow other riders to see their rides on Home and race them on the Following board.

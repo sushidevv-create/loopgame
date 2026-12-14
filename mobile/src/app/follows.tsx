@@ -55,7 +55,7 @@ export default function FollowsScreen() {
   }
 
   async function remove(r: RiderRow) {
-    if (!(await confirm(`Remove ${r.username}?`, 'They stop seeing your rides. They won’t be told.', 'Remove', true))) return;
+    if (!(await confirm(`Remove ${r.username}?`, 'They stop seeing your walks. They won’t be told.', 'Remove', true))) return;
     try {
       await removeFollower(r.id);
       setRows((x) => x.filter((y) => y.id !== r.id));
@@ -100,7 +100,7 @@ export default function FollowsScreen() {
               </Body>
               {mine && tab !== 'requests' ? (
                 <Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={{ minHeight: 44, justifyContent: 'center' }}>
-                  <Text style={{ color: C.text, fontFamily: F.bodySemi, fontSize: 17, textDecorationLine: 'underline' }}>Find riders</Text>
+                  <Text style={{ color: C.text, ...F.bodySemi, fontSize: 17, textDecorationLine: 'underline' }}>Find people</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -139,6 +139,6 @@ const st = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border, marginTop: 12, paddingHorizontal: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
   tabOn: { borderBottomColor: C.text },
-  tabText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
+  tabText: { ...F.bodySemi, fontSize: 17, color: C.muted },
   list: { paddingHorizontal: 16, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
 });

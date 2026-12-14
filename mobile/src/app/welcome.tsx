@@ -1,9 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { HexScene } from '../components/HexScene';
-import { Body, Button, Display, Muted } from '../components/ui';
+import { Body, Button, Muted } from '../components/ui';
 import { followPreview } from '../lib/api';
 import { signInWithGoogle, takeSignInError } from '../lib/auth';
 import { notify } from '../lib/dialog';
@@ -43,56 +43,79 @@ export default function Welcome() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={st.wrap}>
-        <View style={{ gap: 8 }}>
-          <Display style={{ fontSize: 44, letterSpacing: -1 }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      {/* A city map covered in territory: the game at a glance. */}
+      <Image source={require('../../assets/welcome-map.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={C.bg} stopOpacity={0.7} />
+            <Stop offset="0.22" stopColor={C.bg} stopOpacity={0} />
+            <Stop offset="0.5" stopColor={C.bg} stopOpacity={0.15} />
+            <Stop offset="0.68" stopColor={C.bg} stopOpacity={0.85} />
+            <Stop offset="0.8" stopColor={C.bg} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill="url(#scrim)" />
+      </Svg>
+      <SafeAreaView style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={st.wrap}>
+          <Text style={st.logo} accessibilityRole="header">
             LOOP<Text style={{ color: C.accent }}>.</Text>
-          </Display>
-          <Body style={{ color: C.textSoft, fontSize: 17, lineHeight: 24 }}>
-            Every hexagon you ride, run or walk through becomes yours. Close a loop to take everything inside. Hold the most ground by midnight to win
-            the day.
-          </Body>
-        </View>
+          </Text>
 
-        <View style={st.scene}>
-          <HexScene variant="animated" width={300} />
-        </View>
+          <View style={st.bottom}>
+            <View style={st.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {['#FF8A4C', '#5AA9FF', '#A78BFA', '#2DD4BF'].map((c, i) => (
+                <View key={c} style={[st.dotAvatar, { backgroundColor: c, marginLeft: i ? -10 : 0 }]} />
+              ))}
+            </View>
+            <Text style={st.headline}>Walk it. Own it.</Text>
+            <Body style={st.lede}>Every hexagon you walk through becomes yours. Close a loop to take everything inside. Hold the most ground by midnight to win the day.</Body>
 
-        {invite ? (
-          <View style={st.invite}>
-            <Muted style={{ color: '#C9D1B8' }}>Invited by</Muted>
-            <Display style={{ fontSize: 22 }}>{invite.username}</Display>
-            <Muted style={{ color: '#C9D1B8' }}>You’ll follow them when you join, and race them on the Following board.</Muted>
+            {invite ? (
+              <View style={st.invite}>
+                <Muted style={{ color: '#C9D1B8' }}>Invited by</Muted>
+                <Text style={{ ...F.bodyBold, fontSize: 20, color: C.text }}>{invite.username}</Text>
+                <Muted style={{ color: '#C9D1B8' }}>You’ll follow them when you join, and race them on the Following board.</Muted>
+              </View>
+            ) : null}
+
+            <View style={{ gap: 10, alignSelf: 'stretch', marginTop: 6 }}>
+              {GOOGLE ? (
+                <>
+                  <Button label="Continue with Google" variant="record" onPress={google} busy={googleBusy} style={st.cta} />
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
+                    <Text style={st.altText}>Use email instead</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Button label="Get started" variant="record" onPress={() => router.push('/login')} style={st.cta} />
+              )}
+              <Muted style={{ textAlign: 'center' }}>Free. Works in your phone’s browser, no app store needed.</Muted>
+            </View>
           </View>
-        ) : null}
-
-        <View style={{ gap: 10 }}>
-          {GOOGLE ? (
-            <>
-              <Button label={'Continue with Google'} onPress={google} busy={googleBusy} />
-              <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
-                <Text style={st.altText}>Use email instead</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Button label={'Get started'} onPress={() => router.push('/login')} />
-          )}
-          <Muted style={{ textAlign: 'center' }}>Free. Works in your phone’s browser, no app store needed.</Muted>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { flexGrow: 1, padding: 24, paddingTop: 40, gap: 28, justifyContent: 'space-between', maxWidth: 520, width: '100%', alignSelf: 'center' },
-  scene: { alignItems: 'center', paddingVertical: 8 },
+  wrap: { flexGrow: 1, padding: 24, paddingTop: 48, gap: 28, justifyContent: 'space-between', maxWidth: 520, width: '100%', alignSelf: 'center' },
+  logo: { ...F.display, fontSize: 44, letterSpacing: -1.5, color: C.text, textAlign: 'center' },
+  bottom: { alignItems: 'center', gap: 14 },
+  dots: { flexDirection: 'row' },
+  dotAvatar: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: C.bg },
+  headline: { ...F.display, fontSize: 36, letterSpacing: -0.8, color: C.text, textAlign: 'center' },
+  lede: { color: C.textSoft, fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 340 },
+  cta: { borderRadius: 28 },
   alt: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
-  altText: { color: C.textSoft, fontFamily: F.bodyMedium, fontSize: 17, textDecorationLine: 'underline' },
+  altText: { color: C.textSoft, ...F.bodyMedium, fontSize: 17, textDecorationLine: 'underline' },
   invite: {
     padding: 16,
-    borderRadius: 16,
+    borderRadius: 20,
+    alignSelf: 'stretch',
     backgroundColor: C.toastBg,
     borderWidth: 1,
     borderColor: C.toastBorder,

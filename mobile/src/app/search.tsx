@@ -53,7 +53,7 @@ export default function SearchScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={st.back}>
           <BackIcon color={C.text} />
         </Pressable>
-        <Display style={{ fontSize: 22 }}>Find riders</Display>
+        <Display style={{ fontSize: 22 }}>Find people</Display>
       </View>
       <View style={st.wrap}>
         <View style={st.search}>
@@ -64,9 +64,9 @@ export default function SearchScreen() {
             autoFocus
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="Search by rider name"
+            placeholder="Search by name"
             placeholderTextColor={C.muted}
-            accessibilityLabel="Search riders"
+            accessibilityLabel="Search people"
             style={st.input}
           />
         </View>
@@ -78,11 +78,11 @@ export default function SearchScreen() {
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={{ gap: 16, marginTop: 12 }}>
-            {searched ? <Body style={{ color: C.textSoft, textAlign: 'center' }}>No riders called “{q.trim()}”.</Body> : null}
+            {searched ? <Body style={{ color: C.textSoft, textAlign: 'center' }}>No one called “{q.trim()}”.</Body> : null}
             <Pressable accessibilityRole="button" onPress={share} style={st.invite}>
               <ShareIcon color={C.text} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontFamily: F.bodySemi, fontSize: 17, color: C.text }}>Share your profile link</Text>
+                <Text style={{ ...F.bodySemi, fontSize: 17, color: C.text }}>Share your profile link</Text>
                 <Muted style={{ color: C.textSoft }}>Friends who open it follow you, even before they’ve joined.</Muted>
               </View>
             </Pressable>
@@ -99,7 +99,7 @@ const st = StyleSheet.create({
   back: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   wrap: { paddingHorizontal: 16, paddingTop: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  input: { flex: 1, minWidth: 0, height: 46, color: C.text, fontFamily: F.body, fontSize: 17 },
+  input: { flex: 1, minWidth: 0, height: 46, color: C.text, ...F.body, fontSize: 17 },
   list: { paddingHorizontal: 16, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
   invite: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
 });

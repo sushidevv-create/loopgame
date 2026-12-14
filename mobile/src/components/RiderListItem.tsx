@@ -49,7 +49,7 @@ export function RiderListItem({ rider, sub, actions }: Props) {
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Body style={{ fontFamily: F.bodySemi, flexShrink: 1 }} numberOfLines={1}>
+            <Body style={{ ...F.bodySemi, flexShrink: 1 }} numberOfLines={1}>
               {rider.username}
             </Body>
             {rider.is_private ? <LockIcon size={14} color={C.muted} /> : null}
@@ -70,13 +70,13 @@ export function RiderListItem({ rider, sub, actions }: Props) {
 export const listStyles = StyleSheet.create({
   btn: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
   btnQuiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#3A414D' },
-  btnText: { fontFamily: F.bodyBold, fontSize: 15, color: C.actionInk },
+  btnText: { ...F.bodyBold, fontSize: 15, color: C.actionInk },
 });
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border },
   who: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: F.bodyBold, fontSize: 17, color: C.accentInk },
+  avatarText: { ...F.bodyBold, fontSize: 17, color: C.accentInk },
   ...listStyles,
 });

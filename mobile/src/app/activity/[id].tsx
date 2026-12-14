@@ -6,7 +6,6 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activityTitle, rideMs } from '../../components/ActivityCard';
 import { GameMap } from '../../components/GameMap';
-import { Glass } from '../../components/Glass';
 import { BikeIcon, ClockIcon, CloseIcon, FootIcon, HexIcon, SpeedIcon } from '../../components/Icons';
 import { TrailThumb } from '../../components/TrailThumb';
 import { Body, Display, Muted } from '../../components/ui';
@@ -85,7 +84,7 @@ export default function ActivityScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {ride && sheetH ? (
-        <View style={[st.map, { height: mapH }]} accessible accessibilityRole="image" accessibilityLabel="Map of this ride">
+        <View style={[st.map, { height: mapH }]} accessible accessibilityRole="image" accessibilityLabel="Map of this walk">
           {trail ? (
             <GameMap
               hexes={[]}
@@ -108,7 +107,7 @@ export default function ActivityScreen() {
         <CloseIcon size={20} color={C.text} />
       </Pressable>
 
-      <Glass style={[st.sheet, { maxHeight: height * 0.66, paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[st.sheet, { maxHeight: height * 0.66, paddingBottom: Math.max(insets.bottom, 12) }]}>
         <View onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height) + Math.max(insets.bottom, 12))}>
           <ScrollView bounces={false} contentContainerStyle={st.sheetBody}>
             <View style={st.handle} />
@@ -161,12 +160,12 @@ export default function ActivityScreen() {
 
                 <Body style={{ color: C.textSoft, textAlign: 'center' }}>{summaryLine(ride, mine)}</Body>
                 {!trail ? <Muted style={{ textAlign: 'center' }}>No map for this one: it was too short to share, or recorded on another phone.</Muted> : null}
-                {trail && !mine ? <Muted style={{ textAlign: 'center' }}>The first and last 200 m are left off to protect where riders start and finish.</Muted> : null}
+                {trail && !mine ? <Muted style={{ textAlign: 'center' }}>The first and last 200 m are left off to protect where people start and finish.</Muted> : null}
               </>
             ) : null}
           </ScrollView>
         </View>
-      </Glass>
+      </View>
     </View>
   );
 }
@@ -200,16 +199,16 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 2,
   },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomWidth: 0 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: C.panel, borderWidth: 1, borderBottomWidth: 0, borderColor: C.border, overflow: 'hidden' },
   sheetBody: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.border },
   who: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 32 },
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: C.glassEdge, marginHorizontal: -20 },
+  rule: { height: 1, backgroundColor: C.border, marginHorizontal: -20 },
   label: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
-  big: { fontSize: 56, letterSpacing: -1.5, fontVariant: ['tabular-nums'], lineHeight: 64 },
-  bigUnit: { fontSize: 20, fontFamily: F.bodyMedium, color: C.muted, letterSpacing: 0 },
+  big: { ...F.bodyBold, fontSize: 56, letterSpacing: -1.5, fontVariant: ['tabular-nums'], lineHeight: 64 },
+  bigUnit: { fontSize: 20, ...F.bodyMedium, color: C.muted, letterSpacing: 0 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  pillText: { fontFamily: F.bodySemi, fontSize: 15, color: C.text },
+  pillText: { ...F.bodySemi, fontSize: 15, color: C.text },
   stats: { flexDirection: 'row', paddingVertical: 4 },
 });

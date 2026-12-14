@@ -16,7 +16,7 @@ const ICONS: Record<string, (p: { color: string }) => ReactElement> = {
 };
 
 /** Height the floating bar takes above the home indicator; lists pad their bottom by this. */
-export const TAB_BAR_SPACE = 88;
+export const TAB_BAR_SPACE = 92;
 
 export function useTabBarSpace() {
   return useSafeAreaInsets().bottom + TAB_BAR_SPACE;
@@ -29,7 +29,7 @@ export function useTabBarSpace() {
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[st.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]} pointerEvents="box-none">
+    <View style={[st.wrap, { paddingBottom: Math.max(insets.bottom, 16) }]} pointerEvents="box-none">
       <View style={st.row} pointerEvents="box-none">
         <Glass style={st.bar}>
           {state.routes.map((route, i) => {
@@ -37,7 +37,6 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
             if (!Icon) return null;
             const focused = state.index === i;
             const label = descriptors[route.key].options.title ?? route.name;
-            const color = focused ? C.accent : C.muted;
             return (
               <Pressable
                 key={route.key}
@@ -45,10 +44,14 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
                 accessibilityState={{ selected: focused }}
                 accessibilityLabel={label}
                 onPress={() => navigateToTab(route.key)}
-                style={st.tab}
+                style={[st.tab, focused && st.tabOn]}
               >
-                <Icon color={color} />
-                <Text style={[st.label, { color: focused ? C.text : C.muted }]}>{label}</Text>
+                <Icon color={focused ? C.accent : C.muted} />
+                {focused ? (
+                  <Text style={st.label} numberOfLines={1}>
+                    {label}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -62,11 +65,12 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
 }
 
 const st = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12 },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  bar: { flex: 1, flexDirection: 'row', height: 64, borderRadius: 32, paddingHorizontal: 6 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
-  label: { fontFamily: F.bodySemi, fontSize: 11 },
+  bar: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 64, borderRadius: 32, paddingHorizontal: 8 },
+  tab: { height: 48, minWidth: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 12 },
+  tabOn: { backgroundColor: '#24272C', borderWidth: 1, borderColor: C.borderStrong, paddingHorizontal: 16 },
+  label: { ...F.bodySemi, fontSize: 15, color: C.text },
   record: {
     width: 64,
     height: 64,
@@ -75,5 +79,5 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  recordDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.accentInk },
+  recordDot: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.accentInk },
 });

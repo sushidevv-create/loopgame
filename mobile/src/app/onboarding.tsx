@@ -88,8 +88,8 @@ export default function Onboarding() {
 
         {step === 'name' ? (
           <Section
-            title={inviter ? `Welcome! ${inviter} invited you` : 'Welcome, rider'}
-            text="Pick the name and colour other riders will see on the map and the leaderboard."
+            title={inviter ? `Welcome! ${inviter} invited you` : 'Welcome'}
+            text="Pick the name and colour other players see on the map and the leaderboard."
           >
             <TextInput
               value={name}
@@ -100,7 +100,7 @@ export default function Onboarding() {
               autoCorrect={false}
               maxLength={20}
               style={st.input}
-              accessibilityLabel="Rider name"
+              accessibilityLabel="Your name"
               onSubmitEditing={saveName}
             />
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
@@ -133,7 +133,7 @@ export default function Onboarding() {
         ) : null}
 
         {step === 'steal' ? (
-          <Section title="Take ground from rivals" text="Ride through or loop around someone else’s hexagons and they become yours. They can take them back the same way.">
+          <Section title="Take ground from rivals" text="Walk through or loop around someone else’s hexagons and they become yours. They can take them back the same way.">
             <View style={st.scene}>
               <HexScene variant="steal" width={300} />
             </View>
@@ -146,7 +146,7 @@ export default function Onboarding() {
             <View style={st.card}>
               <Row icon={<ClockIcon size={20} color={C.textSoft} />} text="One round per day, same rules for everyone." />
               <Row icon={<TrophyIcon size={20} color={C.textSoft} />} text={`Top 10 each day score ${POINTS.slice(0, 3).join(', ')} … ${POINTS[9]} points toward the monthly season.`} />
-              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count — ride smart, not just far.`} />
+              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count. Walk smart, not just far.`} />
             </View>
             <Button label="Next" onPress={next} />
           </Section>
@@ -175,7 +175,7 @@ export default function Onboarding() {
         {step === 'location' ? (
           <Section
             title="Allow location"
-            text="LOOP uses your location to draw your trail and capture hexagons. Other riders see your territory, never your live position or your routes."
+            text="LOOP uses your location to draw your trail and capture hexagons. Other players see your territory, never your live position or your routes."
           >
             {locationNote ? <Body style={{ color: '#FF8A4C' }}>{locationNote}</Body> : null}
             {error ? <Body style={{ color: C.danger }}>{error}</Body> : null}
@@ -204,7 +204,7 @@ function Row({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
       <View style={{ paddingTop: 1 }}>{icon}</View>
-      <Text style={{ flex: 1, fontFamily: F.body, fontSize: 17, lineHeight: 21, color: C.text }}>{text}</Text>
+      <Text style={{ flex: 1, ...F.body, fontSize: 17, lineHeight: 21, color: C.text }}>{text}</Text>
     </View>
   );
 }
@@ -221,7 +221,7 @@ const st = StyleSheet.create({
     backgroundColor: C.panel,
     color: C.text,
     paddingHorizontal: 16,
-    fontFamily: F.bodyMedium,
+    ...F.bodyMedium,
     fontSize: 17,
   },
   swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },

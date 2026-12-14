@@ -62,7 +62,7 @@ def check_install(browser):
     for _ in range(4):
         page.get_by_text("Next").first.click()
     page.get_by_role("button", name="Allow location").click()
-    page.get_by_text("Record your first ride").wait_for(timeout=30000)
+    page.get_by_text("Record your first walk").wait_for(timeout=30000)
     page.goto(BASE + "/map")
     page.get_by_text("Add LOOP to your home screen").wait_for(timeout=30000)
     print("iPhone tip shown:", page.get_by_text("Add to Home Screen", exact=True).count() >= 1)
@@ -107,22 +107,22 @@ def main():
         page.get_by_role("button", name="Allow location").click()
 
         # 2. Home is the first tab now; the map with computer rivals is the Map tab.
-        page.get_by_text("Record your first ride").wait_for(timeout=30000)
+        page.get_by_text("Record your first walk").wait_for(timeout=30000)
         shot(page, "demo-1b-home-empty", settle=1)
         page.goto(BASE + "/map")
         page.get_by_text("Your rank today").first.wait_for(timeout=30000)
         time.sleep(14)  # rivals seed + software-rendered map
         shot(page, "demo-2-map", settle=1)
 
-        # 3. Demo loop until the first capture.
-        start_sim(page, "bike")
-        page.get_by_text("Demo loop, Bike").wait_for(timeout=20000)
+        # 3. Demo walk until the first capture (walking is the only game for now).
+        start_sim(page, "foot")
+        page.get_by_text("Demo, Walk").wait_for(timeout=20000)
         # Live preview: before the loop closes, the screen counts what closing now would capture.
-        page.get_by_text(re.compile(r"\+\d+ if you close now")).wait_for(timeout=120000)
+        page.get_by_text(re.compile(r"\+\d+ hexes if you close now")).wait_for(timeout=150000)
         print("live preview:", page.get_by_text(re.compile(r"if you close now")).first.inner_text())
         shot(page, "demo-2b-live-preview", settle=0)
         try:
-            page.get_by_text("Your first territory").wait_for(timeout=120000)
+            page.get_by_text("Your first territory").wait_for(timeout=150000)
         except Exception:
             shot(page, "demo-FAIL-no-capture", settle=0)
             print(page.locator("body").inner_text()[:600])
@@ -130,62 +130,46 @@ def main():
         shot(page, "demo-3-first-capture", settle=0.5)
         page.get_by_role("button", name="Keep going").click()
         time.sleep(25)
-        shot(page, "demo-4-riding", settle=0.5)
+        shot(page, "demo-4-walking", settle=0.5)
         hexes = page.get_by_text(re.compile(r"^\+\d+$")).first.inner_text()
-        print("ride so far:", hexes)
-        page.get_by_role("button", name="Finish ride").click()
+        print("walk so far:", hexes)
+        page.get_by_role("button", name="Finish walk").click()
         # Finishing opens the activity page: title, stats and the trail map.
-        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) ride$")).first.wait_for(timeout=20000)
+        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) walk$")).first.wait_for(timeout=20000)
         page.get_by_text("Loops closed").wait_for(timeout=10000)
-        assert page.get_by_label("Map of this ride").count() >= 1
+        assert page.get_by_label("Map of this walk").count() >= 1
+        time.sleep(10)
         shot(page, "demo-5-activity", settle=1)
         page.goto(BASE + "/map")
         page.get_by_text("Your rank today").first.wait_for(timeout=20000)
         time.sleep(8)
         shot(page, "demo-5-map-after", settle=1)
-
-        # 3b. The on-foot game: its own empty map and board.
-        page.locator("[role=tab][aria-label=\"On foot map\"]:visible").first.click()
-        time.sleep(6)
-        shot(page, "demo-5b-foot-map", settle=1)
-        start_sim(page, "foot")
-        page.get_by_text("Demo loop, On foot").wait_for(timeout=20000)
-        page.get_by_text(re.compile(r"Loop closed")).first.wait_for(timeout=150000)
-        shot(page, "demo-5c-foot-loop", settle=0.5)
-        page.get_by_role("button", name="Finish").click()
-        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) walk$")).first.wait_for(timeout=20000)
-        page.goto(BASE + "/map")
-        page.get_by_text("Your rank today").first.wait_for(timeout=20000)
-        time.sleep(4)
-        foot_card = page.get_by_text("Your rank today").first.inner_text()
-        print("foot card:", foot_card)
+        assert page.locator("[role=tab][aria-label=\"Bike map\"]").count() == 0, "no Bike game for now"
+        print("map card:", page.get_by_text("Your rank today").first.inner_text())
 
         # 3c. Home feed with both activities, and the Record screen.
         page.goto(BASE + "/")
-        page.get_by_label(re.compile(r"ride, [\d.]+ km")).first.wait_for(timeout=20000)
+        page.get_by_label(re.compile(r"walk, [\d.]+ km")).first.wait_for(timeout=20000)
         shot(page, "demo-5d-home-feed", settle=1)
         page.get_by_role("button", name="Record", exact=True).last.click()
-        page.get_by_role("button", name=re.compile(r"^Start (Bike|On foot)$")).wait_for(timeout=20000)
+        page.get_by_role("button", name="Start Walk").wait_for(timeout=20000)
         shot(page, "demo-5e-record", settle=2)
 
-        # 4. Leaderboards (on foot, then bike): Following is the default board.
+        # 4. Leaderboards: Following is the default board.
         page.goto(BASE + "/leaderboard")
         page.get_by_role("button", name="Following", exact=True).wait_for(timeout=20000)
         time.sleep(2)
         shot(page, "demo-6-leaders-today")
         page.get_by_text("Season").click()
         shot(page, "demo-7-leaders-season")
-        page.get_by_role("tab", name="Bike map").last.click()
-        time.sleep(3)
-        shot(page, "demo-7b-leaders-season-bike")
         assert page.get_by_text("Send feedback").count() == 0 and page.get_by_text("Start demo over").count() == 0
 
         # 5. Find riders: a public rider is followed straight away, a private one gets a request.
         page.goto(BASE + "/search")
-        page.get_by_label("Search riders").fill("kees")
+        page.get_by_label("Search people").fill("kees")
         page.get_by_role("button", name="Follow kees.cycles").click()
         page.get_by_role("button", name="Following kees.cycles").wait_for(timeout=10000)
-        page.get_by_label("Search riders").fill("ana")
+        page.get_by_label("Search people").fill("ana")
         page.get_by_role("button", name="Follow ana_spins").click()
         page.get_by_role("button", name="Requested ana_spins").wait_for(timeout=10000)
         shot(page, "demo-8-search", settle=1)
@@ -235,17 +219,17 @@ def main():
         shot(page, "demo-10-after-reload")
         page.goto(BASE + "/profile")
         page.get_by_role("tab", name="Activities").wait_for(timeout=20000)
-        page.get_by_label(re.compile(r"ride, [\d.]+ km")).first.wait_for(timeout=20000)
+        page.get_by_label(re.compile(r"walk, [\d.]+ km")).first.wait_for(timeout=20000)
         shot(page, "demo-11-you", settle=1)
         page.get_by_role("tab", name="My grid").click()
-        page.get_by_text(re.compile(r"You hold \d+ Bike hexes today")).wait_for(timeout=20000)
+        page.get_by_text(re.compile(r"You hold \d+ hexes today")).wait_for(timeout=20000)
         time.sleep(14)  # software-rendered map
         shot(page, "demo-11b-you-grid", settle=1)
         page.get_by_role("tab", name="Stats").click()
         page.get_by_text("Your territory colour").wait_for(timeout=20000)
         # Going public (nobody is waiting now, so no question).
         page.get_by_label("Private profile").click()
-        page.get_by_text("Anyone can follow you and see your rides.").wait_for(timeout=10000)
+        page.get_by_text("Anyone can follow you and see your walks.").wait_for(timeout=10000)
         page.get_by_role("button", name="Share", exact=True).click()
         page.get_by_text(re.compile(r"/join/[a-z0-9]{8}$")).wait_for(timeout=10000)
         shot(page, "demo-11c-you-stats", settle=1)

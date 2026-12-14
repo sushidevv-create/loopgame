@@ -33,7 +33,7 @@ import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
 import { confirm as ask, notify } from '../../lib/dialog';
 import { km } from '../../lib/geo';
 import { currentPosition } from '../../lib/location';
-import { SPORT_LABEL, useSport } from '../../lib/sport';
+import { SPORT_LABEL, SPORTS, useSport } from '../../lib/sport';
 import { C, F, PALETTE } from '../../lib/theme';
 import { loadTrails } from '../../lib/trails';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
@@ -120,7 +120,7 @@ export default function YouScreen() {
     try {
       const c = code ?? (await getMyFollowCode());
       setCode(c);
-      if ((await shareProfile(profile.username, c)) === 'copied') notify('Link copied', 'Anyone who opens it follows you. Send it to your riding friends.');
+      if ((await shareProfile(profile.username, c)) === 'copied') notify('Link copied', 'Anyone who opens it follows you. Send it to your friends.');
     } catch (e) {
       notify('Couldn’t share your profile', e instanceof Error ? e.message : String(e));
     } finally {
@@ -139,7 +139,7 @@ export default function YouScreen() {
 
   async function togglePrivate(next: boolean) {
     if (!rider) return;
-    if (!next && requests && !(await ask('Make your profile public?', `Anyone can follow you and see your rides. The ${requests} waiting request${requests === 1 ? '' : 's'} will be accepted.`, 'Make public'))) return;
+    if (!next && requests && !(await ask('Make your profile public?', `Anyone can follow you and see your walks. The ${requests} waiting request${requests === 1 ? '' : 's'} will be accepted.`, 'Make public'))) return;
     const before = rider;
     setRider({ ...rider, is_private: next });
     try {
@@ -176,17 +176,17 @@ export default function YouScreen() {
                     autoCapitalize="none"
                     maxLength={20}
                     style={st.nameInput}
-                    accessibilityLabel="Rider name"
+                    accessibilityLabel="Your name"
                     onSubmitEditing={saveName}
                   />
                   <Pressable accessibilityRole="button" onPress={saveName} style={st.smallBtn}>
-                    <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Save</Text>
+                    <Text style={{ ...F.bodyBold, color: C.accentInk }}>Save</Text>
                   </Pressable>
                 </View>
               ) : (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Edit rider name"
+                  accessibilityLabel="Edit your name"
                   onPress={() => {
                     setName(profile.username);
                     setEditing(true);
@@ -212,7 +212,7 @@ export default function YouScreen() {
             onPress={() => router.push({ pathname: '/follows', params: { user: me ?? '', tab: 'requests' } })}
             style={st.requests}
           >
-            <Body style={{ fontFamily: F.bodySemi, flex: 1 }}>
+            <Body style={{ ...F.bodySemi, flex: 1 }}>
               {requests} follow request{requests === 1 ? '' : 's'}
             </Body>
             <Muted style={{ color: C.textSoft }}>Review</Muted>
@@ -225,7 +225,7 @@ export default function YouScreen() {
           <Total label="Distance" value={km(stats?.season_distance_m ?? 0)} unit="km" />
           <Total label="Hexes" value={String(stats?.season_hexes ?? 0)} />
         </View>
-        <Muted style={{ fontSize: 13, marginTop: -8 }}>{SPORT_LABEL[sport]}, this season</Muted>
+        <Muted style={{ fontSize: 13, marginTop: -8 }}>{SPORTS.length > 1 ? `${SPORT_LABEL[sport]}, this season` : 'This season'}</Muted>
 
         {/* Tabs */}
         <View style={st.tabs} accessibilityRole="tablist">
@@ -285,11 +285,11 @@ export default function YouScreen() {
 
             <View style={st.setting}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Body style={{ fontFamily: F.bodySemi }}>Private profile</Body>
+                <Body style={{ ...F.bodySemi }}>Private profile</Body>
                 <Muted style={{ color: C.textSoft }}>
                   {rider?.is_private
-                    ? 'You approve each follower. Only they see your rides.'
-                    : 'Anyone can follow you and see your rides.'}
+                    ? 'You approve each follower. Only they see your walks.'
+                    : 'Anyone can follow you and see your walks.'}
                 </Muted>
               </View>
               <Switch
@@ -300,22 +300,22 @@ export default function YouScreen() {
                 thumbColor={C.text}
               />
             </View>
-            <Muted style={{ marginTop: -10 }}>Either way, the first and last 200 m of each ride are hidden.</Muted>
+            <Muted style={{ marginTop: -10 }}>Either way, the first and last 200 m of each walk are hidden.</Muted>
 
             <View style={st.setting}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Body style={{ fontFamily: F.bodySemi }}>Your follow link</Body>
+                <Body style={{ ...F.bodySemi }}>Your follow link</Body>
                 <Muted style={{ color: C.textSoft }} numberOfLines={1}>
                   {code ? inviteUrl(code) : 'Anyone who opens it follows you.'}
                 </Muted>
               </View>
               {code ? (
                 <Pressable accessibilityRole="button" onPress={newLink} style={st.smallBtnQuiet}>
-                  <Text style={{ fontFamily: F.bodyBold, color: C.text }}>New link</Text>
+                  <Text style={{ ...F.bodyBold, color: C.text }}>New link</Text>
                 </Pressable>
               ) : (
                 <Pressable accessibilityRole="button" onPress={share} style={st.smallBtn}>
-                  <Text style={{ fontFamily: F.bodyBold, color: C.actionInk }}>Share</Text>
+                  <Text style={{ ...F.bodyBold, color: C.actionInk }}>Share</Text>
                 </Pressable>
               )}
             </View>
@@ -359,7 +359,7 @@ function MyGrid({ me }: { me: string | null }) {
   return (
     <View style={{ gap: 10 }}>
       <Body style={{ color: C.textSoft }}>
-        {held == null ? '…' : held === 0 ? `No ${SPORT_LABEL[sport]} hexes yet today.` : `You hold ${held} ${SPORT_LABEL[sport]} hexes today.`}
+        {held == null ? '…' : held === 0 ? 'No hexes yet today.' : `You hold ${held} hexes today.`}
       </Body>
       <View style={st.mapBox}>
         <GameMap ref={map} hexes={mine} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} />
@@ -374,7 +374,7 @@ function Total({ label, value, unit, accent }: { label: string; value: string; u
     <View style={{ flex: 1 }}>
       <Display style={{ fontSize: 24, color: C.text }} numberOfLines={1}>
         {value}
-        {unit ? <Text style={{ fontSize: 13, fontFamily: F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
+        {unit ? <Text style={{ fontSize: 13, ...F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
       </Display>
       <Muted style={{ fontSize: 13 }}>{label}</Muted>
     </View>
@@ -387,7 +387,7 @@ function StatCard({ label, value, unit, color }: { label: string; value: string;
       <Muted>{label}</Muted>
       <Display style={{ fontSize: 26, color: color ?? C.text }}>
         {value}
-        {unit ? <Text style={{ fontSize: 17, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
+        {unit ? <Text style={{ fontSize: 17, ...F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
       </Display>
     </View>
   );
@@ -397,7 +397,7 @@ const st = StyleSheet.create({
   page: { padding: 16, gap: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: F.display, fontSize: 30, color: C.accentInk },
+  avatarText: { ...F.display, fontSize: 30, color: C.accentInk },
   nameInput: {
     width: 220,
     minWidth: 0,
@@ -408,7 +408,7 @@ const st = StyleSheet.create({
     backgroundColor: C.panel,
     color: C.text,
     paddingHorizontal: 12,
-    fontFamily: F.bodySemi,
+    ...F.bodySemi,
     fontSize: 17,
   },
   smallBtn: { height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, justifyContent: 'center' },
@@ -419,13 +419,13 @@ const st = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
   tabOn: { borderBottomColor: C.text },
-  tabText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
+  tabText: { ...F.bodySemi, fontSize: 17, color: C.muted },
   tabTextOn: { color: C.text },
   empty: { backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 16, gap: 12 },
   mapBox: { height: 380, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.border },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: { flexBasis: '47%', flexGrow: 1, padding: 14, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  sectionTitle: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
+  sectionTitle: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
   swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
   swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
 });

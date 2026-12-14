@@ -41,59 +41,52 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress, onPressRider
   const steals = stolenLine(stolen);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`} onPress={onPress} style={st.card}>
-      <Pressable
-        accessibilityRole={onPressRider ? 'link' : undefined}
-        accessibilityLabel={onPressRider ? `Open ${rider.name}’s profile` : undefined}
-        onPress={onPressRider}
-        disabled={!onPressRider}
-        style={st.who}
-      >
-        <View style={[st.avatar, { backgroundColor: rider.color }]}>
-          <Text style={st.avatarText}>{rider.name.charAt(0).toUpperCase()}</Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Body style={{ fontFamily: F.bodySemi, fontSize: 17 }} numberOfLines={1}>
-            {rider.name}
-          </Body>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {ride.sport === 'foot' ? <FootIcon size={14} color={C.muted} /> : <BikeIcon size={14} color={C.muted} />}
-            <Muted style={{ fontSize: 13 }}>
-              {rideDateLabel(ride.started_at)}
-              {ride.status === 'active' ? ', in progress' : ''}
-            </Muted>
+      {trail ? <TrailThumb points={trail} color={rider.color} radius={0} height={160} /> : null}
+      <View style={st.body}>
+        <Pressable
+          accessibilityRole={onPressRider ? 'link' : undefined}
+          accessibilityLabel={onPressRider ? `Open ${rider.name}’s profile` : undefined}
+          onPress={onPressRider}
+          disabled={!onPressRider}
+          style={st.who}
+        >
+          <View style={[st.avatar, { backgroundColor: rider.color }]}>
+            <Text style={st.avatarText}>{rider.name.charAt(0).toUpperCase()}</Text>
           </View>
+          <Muted numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
+            {rider.name}, {rideDateLabel(ride.started_at)}
+            {ride.status === 'active' ? ', in progress' : ''}
+          </Muted>
+          {ride.sport === 'foot' ? <FootIcon size={16} color={C.muted} /> : <BikeIcon size={16} color={C.muted} />}
+        </Pressable>
+        <Display style={{ fontSize: 20 }} numberOfLines={1}>
+          {title}
+        </Display>
+        <View style={st.stats}>
+          <Stat label="Distance" value={`${km(ride.distance_m)} km`} />
+          <Stat label="Time" value={ride.status === 'active' ? '—' : formatDuration(rideMs(ride))} />
+          <Stat label="Hexes" value={`+${ride.hexes_captured}`} />
         </View>
-      </Pressable>
-
-      <Display style={{ fontSize: 20 }} numberOfLines={1}>
-        {title}
-      </Display>
-
-      <View style={st.stats}>
-        <Stat label="Distance" value={`${km(ride.distance_m)} km`} />
-        <Stat label="Time" value={ride.status === 'active' ? '—' : formatDuration(rideMs(ride))} />
-        <Stat label="Hexes" value={`+${ride.hexes_captured}`} accent />
+        {steals ? <Body style={{ fontSize: 15, color: C.textSoft }}>{steals}</Body> : null}
       </View>
-
-      {trail ? <TrailThumb points={trail} color={rider.color} /> : null}
-      {steals ? <Body style={{ fontSize: 17, color: C.textSoft }}>{steals}</Body> : null}
     </Pressable>
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flex: 1 }}>
       <Muted style={{ fontSize: 13 }}>{label}</Muted>
-      <Display style={{ fontSize: 18, color: C.text }}>{value}</Display>
+      <Text style={{ ...F.bodyBold, fontSize: 19, color: C.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  card: { backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 14, gap: 12 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: F.display, fontSize: 17, color: C.accentInk },
+  card: { backgroundColor: C.panel, borderRadius: 24, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  body: { padding: 16, gap: 10 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { ...F.bodyBold, fontSize: 13, color: C.accentInk },
   stats: { flexDirection: 'row', gap: 8 },
 });

@@ -34,7 +34,7 @@ export default function RiderScreen() {
       setRides(list);
       if (id === me) setTrails(await loadTrails(list.map((r) => r.id)));
     } catch (e) {
-      notify('Couldn’t load this rider', e instanceof Error ? e.message : String(e));
+      notify('Couldn’t load this profile', e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
@@ -50,7 +50,7 @@ export default function RiderScreen() {
     if (!rider) return;
     if (rider.my_status !== 'none') {
       const what = rider.my_status === 'pending' ? 'Cancel your request?' : `Unfollow ${rider.username}?`;
-      const note = rider.my_status === 'pending' ? 'You can ask again later.' : rider.is_private ? 'Their profile is private: you’ll need to ask again to see their rides.' : 'Their rides leave your Home feed.';
+      const note = rider.my_status === 'pending' ? 'You can ask again later.' : rider.is_private ? 'Their profile is private: you’ll need to ask again to see their wides.' : 'Their rides leave your Home feed.';
       if (!(await confirm(what, note, rider.my_status === 'pending' ? 'Cancel request' : 'Unfollow', true))) return;
     }
     setBusy(true);
@@ -75,16 +75,16 @@ export default function RiderScreen() {
         ) : (
           <RiderHeader
             back
-            rider={{ id: id ?? '', username: missing ? 'Rider not found' : ' ', color: C.neutralAvatar, is_private: false, followers: 0, following: 0, activities: 0, my_status: 'self', their_status: 'none' }}
+            rider={{ id: id ?? '', username: missing ? 'Not found' : ' ', color: C.neutralAvatar, is_private: false, followers: 0, following: 0, activities: 0, my_status: 'self', their_status: 'none' }}
           />
         )}
         <View style={st.page}>
           {rider && !rider.can_see ? (
             <View style={st.closed}>
               <LockIcon size={22} color={C.textSoft} />
-              <Body style={{ fontFamily: F.bodySemi, textAlign: 'center' }}>This profile is private</Body>
+              <Body style={{ ...F.bodySemi, textAlign: 'center' }}>This profile is private</Body>
               <Muted style={{ textAlign: 'center', color: C.textSoft }}>
-                {rider.my_status === 'pending' ? `You’ve asked to follow ${rider.username}. Their rides show here once they accept.` : `Follow ${rider.username} to see their rides.`}
+                {rider.my_status === 'pending' ? `You’ve asked to follow ${rider.username}. Their walks show here once they accept.` : `Follow ${rider.username} to see their walks.`}
               </Muted>
             </View>
           ) : null}

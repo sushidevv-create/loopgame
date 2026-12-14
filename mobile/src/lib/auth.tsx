@@ -40,7 +40,7 @@ async function fetchProfile(userId: string): Promise<Loaded> {
       p = await getProfile(userId);
       if (!p) await new Promise((r) => setTimeout(r, 600));
     }
-    return { userId, profile: p, error: p ? null : 'Your rider profile is missing. Sign out and in again.' };
+    return { userId, profile: p, error: p ? null : 'Your profile is missing. Sign out and in again.' };
   } catch (e) {
     return { userId, profile: null, error: e instanceof Error ? e.message : String(e) };
   }

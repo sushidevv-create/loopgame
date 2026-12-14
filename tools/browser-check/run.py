@@ -86,7 +86,7 @@ class Backend:
             loop = [[round(lat + 0.004 * __import__("math").sin(i / 12 * 6.283), 5), round(lng + 0.007 * (1 - __import__("math").cos(i / 12 * 6.283)), 5)] for i in range(13)]
             mate = "22222222-2222-4222-8222-222222222222"
             items = [
-                {"id": "ride-123", "user_id": ME, "username": RIDERS[ME]["username"], "color": RIDERS[ME]["color"], "sport": "bike",
+                {"id": "ride-123", "user_id": ME, "username": RIDERS[ME]["username"], "color": RIDERS[ME]["color"], "sport": "foot",
                  "started_at": "2026-12-14T07:10:00Z", "ended_at": "2026-12-14T07:52:00Z", "distance_m": 12400, "hexes_captured": 61,
                  "loops_closed": 2, "status": "finished", "source": "live", "preview": loop, "stolen": [{"username": RIDERS[mate]["username"], "count": 7}]},
                 {"id": "ride-456", "user_id": mate, "username": RIDERS[mate]["username"], "color": RIDERS[mate]["color"], "sport": "foot",
@@ -158,7 +158,7 @@ class Backend:
             out = self.profile if "vnd.pgrst.object" in accept else [self.profile]
         elif p.startswith("/rest/v1/rides"):
             out = [{"id": "r1", "started_at": "2026-12-13T09:00:00Z", "ended_at": "2026-12-13T09:52:10Z", "distance_m": 18400,
-                    "hexes_captured": 86, "loops_closed": 2, "source": "live", "status": "finished", "sport": "bike"},
+                    "hexes_captured": 86, "loops_closed": 2, "source": "live", "status": "finished", "sport": "foot"},
                    {"id": "r2", "started_at": "2026-12-10T17:00:00Z", "ended_at": "2026-12-10T18:24:00Z", "distance_m": 32100,
                     "hexes_captured": 140, "loops_closed": 4, "source": "import", "status": "finished", "sport": "foot"}]
         elif p == "/functions/v1/ride":
@@ -253,7 +253,7 @@ def main():
             page.wait_for_url(re.compile(r"/auth/v1/authorize\?provider=google"), timeout=15000)
             print("  went to:", page.url.split("?")[0], "| redirect_to ok:", "redirect_to=http%3A%2F%2Flocalhost%3A8765%2F" in page.url)
             page.goto(BASE + "/?code=test-code-123")
-            page.get_by_label("Rider name").wait_for(timeout=20000)
+            page.get_by_label("Your name").wait_for(timeout=20000)
             print("  code exchanged:", ("POST", "/auth/v1/token") in b.calls, "| url now:", page.url)
             shot(page, "02b-google-signed-in", settle=1)
             page.goto(BASE + "/?error=access_denied&error_description=The+user+cancelled")
@@ -282,7 +282,7 @@ def main():
             page.add_init_script("localStorage.setItem('loop.pendingInvite','k7m2qx9p')")
             page.goto(BASE + "/")
             shot(page, "04-onb-name", "invited you")
-            page.get_by_label("Rider name").fill("anna_rides")
+            page.get_by_label("Your name").fill("anna_rides")
             page.get_by_text("Orange", exact=False)  # noop
             page.get_by_text("Continue").click()
             shot(page, "05-onb-capture", "you pass is yours")
@@ -300,7 +300,7 @@ def main():
             page.get_by_role("button", name="Back").click()  # (reloading would re-add the test's invite)
             page.get_by_role("tab", name="Home", exact=True).wait_for(timeout=20000)
             # Tab bar is for navigation only: four tabs, and Record is a separate button.
-            for t in ("Home", "Map", "Leaderboard", "You"):
+            for t in ("Home", "Map", "Ranks", "You"):
                 assert page.get_by_role("tab", name=t, exact=True).count() == 1, t
             assert page.get_by_role("tab", name="Record").count() == 0
             assert page.get_by_role("button", name="Record", exact=True).count() >= 1
@@ -320,7 +320,7 @@ def main():
             page.goto(BASE + "/rider/22222222-2222-4222-8222-222222222222")
             shot(page, "10d-rider-profile", "Follows you", settle=2)
             page.goto(BASE + "/search")
-            page.get_by_label("Search riders").fill("lea")
+            page.get_by_label("Search people").fill("lea")
             page.get_by_role("button", name=re.compile(r"^Follow ")).first.click()
             shot(page, "10e-search", "Following", settle=1)
             page.goto(BASE + "/map")
@@ -354,16 +354,16 @@ def main():
             page.get_by_role("button", name="Record", exact=True).last.wait_for(timeout=20000)
             time.sleep(2)
             page.get_by_role("button", name="Record", exact=True).last.click()
-            page.get_by_role("button", name="Start Bike").click()
-            page.get_by_text("Recording, Bike", exact=True).wait_for(timeout=20000)
+            page.get_by_role("button", name="Start Walk").click()
+            page.get_by_text("Recording, Walk", exact=True).wait_for(timeout=20000)
             # ride a small loop: ~15 m steps every 1.2 s
             import math
             lat0, lng0 = CENTER["latitude"] - 0.0012, CENTER["longitude"] - 0.002
-            # ~9 m per second ≈ 32 km/h, a realistic bike speed
+            # ~4.5 m per second ≈ 16 km/h, a fast run (walking is the only game for now; 20 km/h is the cap)
             for i in range(40):
                 a = i / 48 * 2 * math.pi
                 ctx.set_geolocation({"latitude": lat0 + 0.0011 * math.sin(a), "longitude": lng0 + 0.0018 * (1 - math.cos(a)), "accuracy": 8})
-                time.sleep(1.0)
+                time.sleep(2.0)
             shot(page, "17-ride", "Close your loop", settle=1)
             page.get_by_text("Your first territory").wait_for(timeout=20000)
             shot(page, "18-ride-celebration", None, settle=1)
@@ -372,7 +372,7 @@ def main():
             page.on("request", lambda r: print("   req", r.method, r.url[-40:], (r.post_data or "")[:60]) if "functions" in r.url else None)
             page.on("console", lambda m: print("   console", m.type, m.text[:200]) if "WebSocket" not in m.text else None)
             print("   clicking finish")
-            page.get_by_role("button", name="Finish ride").click()
+            page.get_by_role("button", name="Finish walk").click()
             time.sleep(5)
             print("  location.href:", page.evaluate("location.href"), "history.length:", page.evaluate("history.length"))
             print("  url after finish:", page.url, "| actions:", [c[1] for c in b.calls if c[0] == "ACTION"])

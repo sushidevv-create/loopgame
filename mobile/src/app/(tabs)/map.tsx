@@ -7,7 +7,7 @@ import { GameMap, type GameMapHandle } from '../../components/GameMap';
 import { ClockIcon, LocateIcon } from '../../components/Icons';
 import { useTabBarSpace } from '../../components/TabBar';
 import { SportSwitch } from '../../components/SportSwitch';
-import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
+import { Body, Button, Card, Dot, Muted } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { getMyToday, getTodayLeaderboard, type LeaderRow, type MyToday } from '../../lib/api';
@@ -107,94 +107,78 @@ export default function MapScreen() {
   const tip =
     location === 'blocked'
       ? Platform.OS === 'web'
-        ? 'Location is blocked for this site — allow it in your browser settings to ride.'
-        : 'Location is off for LOOP — turn it on in Settings to ride.'
-      : `Every hexagon you ${sport === 'bike' ? 'ride' : 'run or walk'} through is yours. Close a loop to take everything inside.`;
+        ? 'Location is blocked for this site — allow it in your browser settings to play.'
+        : 'Location is off for LOOP — turn it on in Settings to play.'
+      : `Every hexagon you ${sport === 'bike' ? 'ride' : 'walk'} through is yours. Close a loop to take everything inside.`;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={barSpace + 80} />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
-        <View style={st.row}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
-              LOOP<Text style={{ color: C.accent }}>.</Text>
-            </Display>
-          </View>
-          <Pill>
+        <View style={st.row} pointerEvents="box-none">
+          <View style={st.countdown}>
             <ClockIcon color={C.textSoft} />
-            <Body style={{ fontSize: 13, color: C.textSoft }}>Round ends in {countdown}</Body>
-          </Pill>
-        </View>
-
-        <SportSwitch />
-
-        <Card style={st.row}>
-          <View>
-            <Muted>Your rank today</Muted>
-            <Display style={{ fontSize: 26 }}>
-              {mine?.rank ? `#${mine.rank}` : '—'} <Text style={st.unit}>of {mine?.riders ?? 0} riders</Text>
-            </Display>
+            <Text style={st.countdownText}>Round ends in {countdown}</Text>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Muted>You hold</Muted>
-            <Display style={{ fontSize: 26 }}>
-              {mine?.hexes ?? 0} <Text style={st.unit}>hexes</Text>
-            </Display>
-          </View>
-        </Card>
-
-        {rivals.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pill style={st.chip}>
-              <Dot color={C.accent} />
-              <Body style={{ fontSize: 13 }}>You</Body>
-            </Pill>
-            {rivals.map((r) => (
-              <Pill key={r.user_id} style={st.chip}>
-                <Dot color={r.color} />
-                <Body style={{ fontSize: 13 }}>
-                  {r.username} {r.hexes}
-                </Body>
-              </Pill>
-            ))}
-          </View>
-        ) : null}
-
-        {location === 'ask' ? (
-          <Card style={{ gap: 10 }}>
-            <Body style={{ fontFamily: F.bodySemi }}>See the map around you</Body>
-            <Muted style={{ fontSize: 13, color: C.textSoft }}>
-              LOOP needs your location to show nearby territory and record rides.
-            </Muted>
-            <Button label="Allow location" onPress={allowLocation} style={{ height: 46 }} />
-          </Card>
-        ) : null}
-      </SafeAreaView>
-
-      <View style={[st.bottom, { paddingBottom: barSpace + 8 }]} pointerEvents="box-none">
-        {firstGoal ? (
-          <View style={st.goal}>
-            <Body style={{ fontFamily: F.display, fontSize: 18 }}>Take your first hexagons</Body>
-            <Muted style={{ color: '#C9D1B8', fontSize: 13 }}>
-              Every hexagon you pass through turns your colour. Come back to where you started (after {GAME.minLoopLenM} m) and everything inside is yours too.
-            </Muted>
-          </View>
-        ) : null}
-        <View style={[st.row, { alignItems: 'flex-end' }]} pointerEvents="box-none">
-          {!firstGoal ? (
-            <Pill style={{ flexShrink: 1 }}>
-              <Body style={{ fontSize: 13, color: C.textSoft }}>{tip}</Body>
-            </Pill>
-          ) : (
-            <View />
-          )}
           <Pressable accessibilityRole="button" accessibilityLabel="Centre on me" onPress={() => locate(true)} style={st.round}>
             <LocateIcon color={C.text} />
           </Pressable>
         </View>
+        <SportSwitch />
+        {location === 'ask' ? (
+          <Card style={{ gap: 10, backgroundColor: C.panel }}>
+            <Body style={{ ...F.bodySemi }}>See the map around you</Body>
+            <Muted style={{ fontSize: 14, color: C.textSoft }}>LOOP needs your location to show nearby territory and record walks.</Muted>
+            <Button label="Allow location" onPress={allowLocation} style={{ height: 48 }} />
+          </Card>
+        ) : null}
+      </SafeAreaView>
+
+      <View style={[st.bottom, { paddingBottom: barSpace + 4 }]} pointerEvents="box-none">
+        {firstGoal ? (
+          <View style={st.goal}>
+            <Text style={{ ...F.bodyBold, fontSize: 18, color: C.text }}>Take your first hexagons</Text>
+            <Muted style={{ color: '#C9D1B8', fontSize: 14 }}>
+              Every hexagon you pass through turns your colour. Come back to where you started (after {GAME.minLoopLenM} m) and everything inside is yours too.
+            </Muted>
+          </View>
+        ) : null}
         {showInstall && !firstGoal ? <InstallCard onDismiss={hideInstall} /> : null}
+        <View style={st.panel}>
+          <View style={st.row}>
+            <View>
+              <Muted style={{ fontSize: 14 }}>Your rank today</Muted>
+              <Text style={st.big}>
+                {mine?.rank ? `#${mine.rank}` : '—'} <Text style={st.unit}>of {mine?.riders ?? 0} players</Text>
+              </Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Muted style={{ fontSize: 14 }}>You hold</Muted>
+              <Text style={st.big}>
+                {mine?.hexes ?? 0} <Text style={st.unit}>hexes</Text>
+              </Text>
+            </View>
+          </View>
+          {rivals.length ? (
+            <View style={st.legend}>
+              <View style={st.legendItem}>
+                <Dot color={C.accent} size={10} />
+                <Text style={st.legendText}>You</Text>
+              </View>
+              {rivals.map((r) => (
+                <View key={r.user_id} style={st.legendItem}>
+                  <Dot color={r.color} size={10} />
+                  <Text style={st.legendText} numberOfLines={1}>
+                    {r.username} {r.hexes}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Muted style={{ color: C.textSoft, fontSize: 14 }}>{tip}</Muted>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -204,8 +188,14 @@ const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  unit: { fontSize: 17, fontFamily: F.bodyMedium, color: C.muted },
-  chip: { paddingVertical: 5, paddingHorizontal: 10, borderWidth: 0 },
+  unit: { fontSize: 15, ...F.bodyMedium, color: C.muted, letterSpacing: 0 },
+  big: { ...F.bodyBold, fontSize: 32, letterSpacing: -0.6, color: C.text, fontVariant: ['tabular-nums'] },
+  countdown: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: C.overlay, borderWidth: 1, borderColor: C.border },
+  countdownText: { ...F.bodySemi, fontSize: 15, color: C.text, fontVariant: ['tabular-nums'] },
+  panel: { padding: 18, borderRadius: 24, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 12 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 160 },
+  legendText: { ...F.body, fontSize: 14, color: C.textSoft },
   round: {
     width: 44,
     height: 44,
@@ -216,5 +206,5 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
+  goal: { padding: 16, borderRadius: 20, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
 });

@@ -19,7 +19,7 @@ export function InstallCard({ onDismiss }: { onDismiss?: () => void }) {
   return (
     <View style={st.card}>
       <View style={st.row}>
-        <Body style={{ fontFamily: F.bodySemi, flex: 1 }}>Add LOOP to your home screen</Body>
+        <Body style={{ ...F.bodySemi, flex: 1 }}>Add LOOP to your home screen</Body>
         {onDismiss ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Hide this tip" onPress={onDismiss} style={st.close}>
             <CloseIcon color={C.textSoft} />
@@ -56,5 +56,5 @@ const st = StyleSheet.create({
   text: { fontSize: 13, color: C.textSoft },
   close: { width: 44, height: 44, marginVertical: -12, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   key: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: C.border },
-  keyText: { fontFamily: F.bodySemi, fontSize: 13, color: C.text },
+  keyText: { ...F.bodySemi, fontSize: 13, color: C.text },
 });

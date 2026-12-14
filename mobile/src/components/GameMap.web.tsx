@@ -3,7 +3,7 @@
 // because its module build can't go through the app bundler.
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { C } from '../lib/theme';
+import { C, F } from '../lib/theme';
 import type { LatLng, MapRegion } from '../lib/types';
 import type { PreviewHex } from '../lib/preview';
 import type { GameMapProps } from './GameMap.types';
@@ -365,7 +365,7 @@ export function GameMap({
       <style>{`.loop-map .maplibregl-ctrl-bottom-right,.loop-map .maplibregl-ctrl-bottom-left{bottom:${bottomInset}px}`}</style>
       <div ref={box} className="loop-map" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       {failed ? (
-        <div style={{ position: 'absolute', top: '45%', width: '100%', textAlign: 'center', color: C.muted, fontFamily: 'Inter_400Regular, sans-serif' }}>
+        <div style={{ position: 'absolute', top: '45%', width: '100%', textAlign: 'center', color: C.muted, fontFamily: F.body.fontFamily }}>
           The map couldn’t load. Check your connection and reload.
         </div>
       ) : null}

@@ -40,7 +40,7 @@ export default function Login() {
           <Display style={{ fontSize: 44, letterSpacing: -1 }}>
             LOOP<Text style={{ color: C.accent }}>.</Text>
           </Display>
-          <Body style={{ color: C.textSoft, fontSize: 17 }}>Ride, run or walk loops. Capture the map. Hold it till midnight.</Body>
+          <Body style={{ color: C.textSoft, fontSize: 17 }}>Walk loops. Capture the map. Hold it till midnight.</Body>
           {router.canGoBack() ? (
             <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ paddingVertical: 8 }}>
               <Muted style={{ fontSize: 17 }}>← Back</Muted>
@@ -76,7 +76,7 @@ export default function Login() {
                 placeholderTextColor={C.muted}
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
-                style={[st.input, { letterSpacing: 8, fontFamily: F.display, fontSize: 24 }]}
+                style={[st.input, { ...F.display, letterSpacing: 8, fontSize: 24 }]}
                 accessibilityLabel="Code"
                 onSubmitEditing={verify}
               />
@@ -101,7 +101,7 @@ const st = StyleSheet.create({
     backgroundColor: C.panel,
     color: C.text,
     paddingHorizontal: 16,
-    fontFamily: F.bodyMedium,
+    ...F.bodyMedium,
     fontSize: 17,
   },
 });

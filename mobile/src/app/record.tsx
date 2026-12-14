@@ -11,7 +11,7 @@ import { useHexes } from '../hooks/useHexes';
 import { useUserId } from '../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
 import { currentPosition } from '../lib/location';
-import { SPORT_LABEL, useSport } from '../lib/sport';
+import { SPORT_LABEL, SPORTS, useSport } from '../lib/sport';
 import { C, F } from '../lib/theme';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../lib/types';
 
@@ -58,8 +58,8 @@ export default function RecordScreen() {
       </SafeAreaView>
 
       <SafeAreaView edges={['bottom']} style={st.sheet}>
-        <View style={st.pills} accessibilityRole="radiogroup">
-          {(['bike', 'foot'] as const).map((s) => {
+        {SPORTS.length > 1 ? <View style={st.pills} accessibilityRole="radiogroup">
+          {SPORTS.map((s) => {
             const on = sport === s;
             const Icon = s === 'bike' ? BikeIcon : FootIcon;
             return (
@@ -76,12 +76,12 @@ export default function RecordScreen() {
               </Pressable>
             );
           })}
-        </View>
+        </View> : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`Start ${SPORT_LABEL[sport]}`} onPress={start} style={st.go}>
           <Text style={st.goText}>Start</Text>
         </Pressable>
         <Muted style={{ textAlign: 'center' }}>
-          {sport === 'bike' ? 'Bike map: hexagons about 130 m across' : 'On foot map: hexagons about 50 m across'}
+          {sport === 'bike' ? 'Bike map: hexagons about 130 m across' : 'Hexagons are about 50 m across: a street block or two'}
         </Muted>
       </SafeAreaView>
     </View>
@@ -110,7 +110,7 @@ const st = StyleSheet.create({
   pills: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   pill: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   pillOn: { backgroundColor: C.action, borderColor: C.action },
-  pillText: { fontFamily: F.bodySemi, fontSize: 17, color: C.text },
+  pillText: { ...F.bodySemi, fontSize: 17, color: C.text },
   go: { width: 96, height: 96, borderRadius: 48, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  goText: { fontFamily: F.display, fontSize: 22, color: C.accentInk },
+  goText: { ...F.display, fontSize: 22, color: C.accentInk },
 });

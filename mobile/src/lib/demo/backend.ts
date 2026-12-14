@@ -26,6 +26,7 @@ import type {
   UploadPoint,
 } from '../api.types';
 import { DEMO_ME, emitDemoChange } from './flag';
+import { SPORTS as OPEN } from '../sport';
 
 // The capture engine (with the H3 hexagon maths, ~220 KB) is loaded on demand, the same way the ride
 // screen's live preview loads it, so it stays out of the start-up download. Every state change goes
@@ -37,6 +38,7 @@ const engineReady = import('../../../../supabase/functions/_shared/capture.ts').
 });
 const KEY = 'loop.demo.v5'; // v5: back to the dark/lime colours; On foot uses 50 m hexagons
 const SPORTS: Sport[] = ['bike', 'foot'];
+const OPEN_SPORTS: Sport[] = OPEN;
 const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];
 // Rival colours: the rider palette without Lime, which is your default, plus yellow so seven rivals stay distinct.
 const PALETTE = ['#FF8A4C', '#5AA9FF', '#A78BFA', '#F472B6', '#2DD4BF', '#FACC15', '#FB7185'];
@@ -319,7 +321,7 @@ function setAnchor(s: State, at: { lat: number; lng: number }) {
 /** One rival rides (or runs) a loop — sometimes right through your territory. */
 function rivalMove(s: State): boolean {
   if (!s.anchor || Math.random() < 0.3) return false;
-  const sport = pick(SPORTS);
+  const sport = pick(OPEN_SPORTS); // only games open in the app
   const counts = holdings(s, sport);
   // Riders you follow ride more (and a bit past the cap), so your Home feed keeps moving.
   const followed = followees(s);
@@ -524,13 +526,13 @@ const rivalPrivate = (id: string) => Number(id.split('-')[1]) % 3 === 0;
 function follows(s: State): Follow[] {
   if (!s.follows) {
     const now = Date.now();
-    // You start out following one cyclist and one runner; two riders follow you and one asks to.
+    // You start out following two walkers; two follow you and one asks to.
     s.follows = [
-      { from: DEMO_ME, to: 'rival-1', status: 'accepted', at: now },
       { from: DEMO_ME, to: 'rival-7', status: 'accepted', at: now },
-      { from: 'rival-2', to: DEMO_ME, status: 'accepted', at: now },
+      { from: DEMO_ME, to: 'rival-10', status: 'accepted', at: now },
       { from: 'rival-8', to: DEMO_ME, status: 'accepted', at: now },
-      { from: 'rival-4', to: DEMO_ME, status: 'pending', at: now },
+      { from: 'rival-11', to: DEMO_ME, status: 'accepted', at: now },
+      { from: 'rival-9', to: DEMO_ME, status: 'pending', at: now },
     ];
   }
   // Private computer riders accept your request after a short wait.

@@ -6,7 +6,7 @@ import { useRoundCountdown } from '../hooks/useCountdown';
 import { getFollowingSeason, getFollowingToday, getSeasonLeaderboard, getTodayLeaderboard, type LeaderRow, type SeasonRow } from '../lib/api';
 import { SportSwitch } from './SportSwitch';
 import { useUserId } from '../lib/auth';
-import { useSport } from '../lib/sport';
+import { SPORTS, useSport } from '../lib/sport';
 import { currentPosition } from '../lib/location';
 import { C, F } from '../lib/theme';
 import { useTabBarSpace } from './TabBar';
@@ -82,7 +82,7 @@ export function LeaderboardView() {
       if (s === 'near') {
         const fix = await currentPosition();
         if (!fix) {
-          setNote('Allow location to see riders near you.');
+          setNote('Allow location to see players near you.');
           setRows([]);
           return;
         }
@@ -126,7 +126,7 @@ export function LeaderboardView() {
               <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Body numberOfLines={1} style={{ fontFamily: F.bodySemi, fontSize: 17 }}>
+              <Body numberOfLines={1} style={{ ...F.bodySemi, fontSize: 17 }}>
                 {item.name}
               </Body>
               <Muted numberOfLines={1}>{item.sub}</Muted>
@@ -155,7 +155,7 @@ export function LeaderboardView() {
                 onPress={() => setScope(s.id)}
                 style={[st.chip, on && st.chipOn]}
               >
-                <Text style={[st.chipText, on && { color: C.accentInk, fontFamily: F.bodyBold }]} numberOfLines={1}>
+                <Text style={[st.chipText, on && { color: C.accentInk, ...F.bodyBold }]} numberOfLines={1}>
                   {s.label}
                 </Text>
               </Pressable>
@@ -172,7 +172,7 @@ export function LeaderboardView() {
               onPress={() => setPeriod(p)}
               style={[st.segBtn, period === p && st.segOn]}
             >
-              <Text style={[st.segText, period === p && { color: C.accentInk, fontFamily: F.bodyBold }]}>
+              <Text style={[st.segText, period === p && { color: C.accentInk, ...F.bodyBold }]}>
                 {p === 'today' ? 'Today' : 'Season'}
               </Text>
             </Pressable>
@@ -182,12 +182,12 @@ export function LeaderboardView() {
         <View style={st.row}>
           <Muted>
             {period === 'today'
-              ? `Round ends in ${countdown}, ${riders} riders`
-              : `This month, ${riders} ${following ? 'riders' : 'riders scored'}`}
+              ? `Round ends in ${countdown}, ${riders} players`
+              : `This month, ${riders} ${following ? 'players' : 'players scored'}`}
           </Muted>
           <Muted>{following ? (period === 'today' ? 'You and who you follow' : 'Points from daily top 10') : period === 'today' ? 'Top 10 earn points' : 'Points from daily top 10'}</Muted>
         </View>
-        {sport === 'foot' && period === 'today' ? (
+        {SPORTS.length > 1 && sport === 'foot' && period === 'today' ? (
           <Muted>On foot hexagons are smaller (about 50 m), so counts are higher than on Bike.</Muted>
         ) : null}
       </View>
@@ -209,8 +209,8 @@ export function LeaderboardView() {
         ListFooterComponent={
           following && rows.length <= 1 && !loading ? (
             <Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={st.cta}>
-              <Body style={{ fontFamily: F.bodySemi }}>Race your friends</Body>
-              <Muted style={{ color: C.textSoft }}>Find riders to follow, or share your profile link.</Muted>
+              <Body style={{ ...F.bodySemi }}>Race your friends</Body>
+              <Muted style={{ color: C.textSoft }}>Find people to follow, or share your profile link.</Muted>
             </Pressable>
           ) : undefined
         }
@@ -226,17 +226,17 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   chip: { paddingHorizontal: 14, height: 38, borderRadius: 999, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, justifyContent: 'center', maxWidth: 220 },
   chipOn: { backgroundColor: C.action, borderColor: C.action },
-  chipText: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
-  segment: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  segBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  chipText: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
+  segment: { flexDirection: 'row', padding: 4, borderRadius: 26, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  segBtn: { flex: 1, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: C.text },
-  segText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
+  segText: { ...F.bodySemi, fontSize: 17, color: C.muted },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border },
   pinned: { borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg, paddingHorizontal: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },
   itemMe: { backgroundColor: C.accentSoft, borderLeftWidth: 3, borderLeftColor: C.accent, borderBottomColor: C.border },
-  rank: { width: 26, fontFamily: F.display, fontSize: 17 },
+  rank: { width: 26, ...F.display, fontSize: 17 },
   avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
-  pts: { width: 48, textAlign: 'right', fontFamily: F.display, fontSize: 17 },
+  avatarText: { ...F.bodyBold, fontSize: 13, color: C.accentInk },
+  pts: { width: 48, textAlign: 'right', ...F.display, fontSize: 17 },
   cta: { marginTop: 16, marginHorizontal: 8, padding: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 4 },
 });

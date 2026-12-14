@@ -1,6 +1,3 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
-import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
-import { useFonts } from 'expo-font';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -40,7 +37,7 @@ function usePendingInvite(ready: boolean) {
       await clearPendingInvite();
       try {
         const who = await followByCode(code);
-        notify(`You follow ${who.username}`, 'Their rides show on Home, and you’re on the same Following board.');
+        notify(`You follow ${who.username}`, 'Their walks show on Home, and you’re on the same Following board.');
         router.push({ pathname: '/rider/[id]', params: { id: who.id } });
       } catch (e) {
         notify('Couldn’t follow from that link', e instanceof Error ? e.message : String(e));
@@ -96,15 +93,6 @@ function Root() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_700Bold,
-  });
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return (
     <SafeAreaProvider>
       <AuthProvider>

@@ -1,9 +1,14 @@
+import { Platform, type TextStyle } from 'react-native';
+
 export const C = {
-  bg: '#0E1116',
-  panel: '#151922',
-  overlay: 'rgba(14,17,22,0.92)',
-  border: '#262C36',
-  divider: '#1F2530',
+  bg: '#0B0C0E',
+  panel: '#16181B',
+  /** Raised control on a panel (round icon buttons, selected pills). */
+  raised: '#1E2125',
+  overlay: 'rgba(22,24,27,0.94)',
+  border: '#26292E',
+  borderStrong: '#3A3E45',
+  divider: '#1F2226',
   text: '#F2F4F7',
   textSoft: '#D0D5DD',
   muted: '#9BA3AF',
@@ -19,18 +24,22 @@ export const C = {
   action: '#F2F4F7',
   actionInk: '#0E1116',
   /** Tint laid over the blur on floating bars, and their hairline edge. */
-  glass: 'rgba(21,25,34,0.78)',
+  glass: 'rgba(30,32,36,0.86)',
   glassEdge: 'rgba(255,255,255,0.10)',
 };
 
+/** Apple's system font (SF Pro on iPhone and Mac); each platform's own system font elsewhere. */
+const SYSTEM = Platform.OS === 'web' ? "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" : undefined;
+
+/** Font styles: spread into a style, e.g. `{ ...F.bodySemi, fontSize: 17 }`. */
 export const F = {
-  display: 'SpaceGrotesk_700Bold',
-  displayMedium: 'SpaceGrotesk_500Medium',
-  body: 'Inter_400Regular',
-  bodyMedium: 'Inter_500Medium',
-  bodySemi: 'Inter_600SemiBold',
-  bodyBold: 'Inter_700Bold',
-};
+  display: { fontFamily: SYSTEM, fontWeight: '800', letterSpacing: -0.4 },
+  displayMedium: { fontFamily: SYSTEM, fontWeight: '600' },
+  body: { fontFamily: SYSTEM, fontWeight: '400' },
+  bodyMedium: { fontFamily: SYSTEM, fontWeight: '500' },
+  bodySemi: { fontFamily: SYSTEM, fontWeight: '600' },
+  bodyBold: { fontFamily: SYSTEM, fontWeight: '700' },
+} as const satisfies Record<string, TextStyle>;
 
 /** Type sizes: 17 body (Apple's default), 13 labels. */
 export const T = { body: 17, label: 13, small: 13 };

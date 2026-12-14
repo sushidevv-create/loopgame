@@ -1,36 +1,16 @@
-// Profile header for You and for other riders: a big colour hero with the rider's initial,
+// Profile header for You and for other players: a large avatar ringed in their colour,
 // their name, Followers / Following / Activities, and Follow (or Share profile on your own).
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { Rider } from '../lib/api';
 import { C, F } from '../lib/theme';
 import { BackIcon, LockIcon } from './Icons';
 import { Display, Muted } from './ui';
 
-const HERO = 230;
+const HERO = 132;
 
-/** Hexagon outlines for the hero background (flat-top, 26 px). */
-function hexPattern(w: number, h: number, r = 26) {
-  const dx = r * 1.5;
-  const dy = r * Math.sqrt(3);
-  let d = '';
-  for (let col = 0; col * dx < w + r; col++) {
-    for (let row = -1; row * dy < h + dy; row++) {
-      const cx = col * dx;
-      const cy = row * dy + (col % 2 ? dy / 2 : 0);
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 3) * i;
-        d += `${i ? 'L' : 'M'}${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
-      }
-      d += 'Z';
-    }
-  }
-  return d;
-}
-const PATTERN = hexPattern(700, HERO + 120);
 
 export function followLabel(r: Pick<Rider, 'my_status' | 'their_status'>) {
   if (r.my_status === 'accepted') return 'Following';
@@ -58,18 +38,6 @@ export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, ba
   return (
     <View>
       <View style={[st.hero, { height: HERO + insets.top }]}>
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} preserveAspectRatio="xMidYMid slice">
-          <Defs>
-            <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={rider.color} stopOpacity={0.38} />
-              <Stop offset="0.55" stopColor={rider.color} stopOpacity={0.16} />
-              <Stop offset="1" stopColor={C.bg} stopOpacity={1} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill={C.bg} />
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#fade)" />
-          <Path d={PATTERN} stroke={rider.color} strokeOpacity={0.18} strokeWidth={1} fill="none" />
-        </Svg>
         {back ? (
           <Pressable
             accessibilityRole="button"
@@ -80,8 +48,10 @@ export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, ba
             <BackIcon color={C.text} />
           </Pressable>
         ) : null}
-        <View style={[st.avatar, { backgroundColor: rider.color }]}>
-          <Text style={st.avatarText}>{rider.username.charAt(0).toUpperCase()}</Text>
+        <View style={[st.ring, { borderColor: rider.color }]}>
+          <View style={[st.avatar, { backgroundColor: rider.color }]}>
+            <Text style={st.avatarText}>{rider.username.charAt(0).toUpperCase()}</Text>
+          </View>
         </View>
       </View>
 
@@ -106,8 +76,8 @@ export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, ba
           {self ? (
             <>
               <Pill label="Share profile" onPress={onShare} busy={busy} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Find riders" onPress={() => router.push('/search')} style={st.iconBtn}>
-                <Text style={st.iconBtnText}>Find riders</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Find people" onPress={() => router.push('/search')} style={st.iconBtn}>
+                <Text style={st.iconBtnText}>Find people</Text>
               </Pressable>
             </>
           ) : (
@@ -155,16 +125,17 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatar: { width: 104, height: 104, borderRadius: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: C.bg, marginBottom: -36 },
-  avatarText: { fontFamily: F.display, fontSize: 44, color: C.accentInk },
-  body: { paddingTop: 46, paddingHorizontal: 16, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  ring: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, marginBottom: -24 },
+  avatar: { width: 98, height: 98, borderRadius: 49, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { ...F.display, fontSize: 44, color: C.accentInk },
+  body: { paddingTop: 34, paddingHorizontal: 16, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  counts: { flexDirection: 'row', justifyContent: 'center' },
+  counts: { flexDirection: 'row', justifyContent: 'center', backgroundColor: C.panel, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 10 },
   count: { flex: 1, maxWidth: 120, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
   actions: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  pill: { minWidth: 150, height: 46, paddingHorizontal: 22, borderRadius: 23, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
-  pillQuiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#3A414D' },
-  pillText: { fontFamily: F.bodyBold, fontSize: 17, color: C.actionInk },
-  iconBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, borderWidth: 1.5, borderColor: '#3A414D', alignItems: 'center', justifyContent: 'center' },
-  iconBtnText: { fontFamily: F.bodyBold, fontSize: 17, color: C.text },
+  pill: { minWidth: 150, height: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
+  pillQuiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.borderStrong },
+  pillText: { ...F.bodyBold, fontSize: 17, color: C.actionInk },
+  iconBtn: { height: 48, paddingHorizontal: 18, borderRadius: 24, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  iconBtnText: { ...F.bodyBold, fontSize: 17, color: C.text },
 });

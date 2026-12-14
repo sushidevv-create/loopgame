@@ -21,6 +21,7 @@ import type {
   UploadPoint,
 } from './api.types';
 import { DEMO } from './demo/flag';
+import { SPORTS } from './sport';
 import { supabase } from './supabase';
 
 export * from './api.types';
@@ -118,9 +119,12 @@ const toFeed = (r: FeedItem): FeedItem => ({
 });
 
 /** Your rides and finished rides of riders you follow, newest first (last 30 days). */
+/** Only games that are open in the app (see SPORTS) show in feeds. */
+const openGames = (rows: FeedItem[]) => rows.filter((r) => SPORTS.includes(r.sport));
+
 export async function getFeed(limit = 30): Promise<FeedItem[]> {
-  if (DEMO) return (await demo()).getFeed(limit);
-  return ((unwrap(await supabase.rpc('get_feed', { p_limit: limit })) ?? []) as FeedItem[]).map(toFeed);
+  if (DEMO) return openGames(await (await demo()).getFeed(limit));
+  return openGames(((unwrap(await supabase.rpc('get_feed', { p_limit: limit })) ?? []) as FeedItem[]).map(toFeed));
 }
 
 /** One activity, if you can see that rider's rides. */
@@ -151,8 +155,8 @@ export async function getRider(id: string): Promise<Rider | null> {
 
 /** A rider's activities (yours, a public rider's, or someone you follow). */
 export async function getRiderActivities(id: string): Promise<FeedItem[]> {
-  if (DEMO) return (await demo()).getRiderActivities(id);
-  return ((unwrap(await supabase.rpc('get_rider_activities', { p_user: id, p_limit: 30 })) ?? []) as FeedItem[]).map(toFeed);
+  if (DEMO) return openGames(await (await demo()).getRiderActivities(id));
+  return openGames(((unwrap(await supabase.rpc('get_rider_activities', { p_user: id, p_limit: 30 })) ?? []) as FeedItem[]).map(toFeed));
 }
 
 export async function searchRiders(q: string): Promise<RiderRow[]> {
@@ -270,7 +274,7 @@ export const sendFeedback = async (message: string, context: FeedbackContext) =>
 export function describeEvent(e: CaptureEvent): { title: string; detail: string } {
   if (e.type === 'captured') {
     const stolen = e.stolen.reduce((s, x) => s + x.count, 0);
-    const from = e.stolen.length === 1 ? e.stolen[0].username : `${e.stolen.length} riders`;
+    const from = e.stolen.length === 1 ? e.stolen[0].username : `${e.stolen.length} players`;
     if (e.hexes === 0) return { title: 'Loop closed', detail: 'Everything inside was already yours' };
     return {
       title: `Loop closed: +${e.hexes} hexes`,
@@ -278,5 +282,5 @@ export function describeEvent(e: CaptureEvent): { title: string; detail: string 
     };
   }
   if (e.type === 'too_big') return { title: 'Loop too big', detail: `${e.areaKm2} km² — the limit is 3 km²` };
-  return { title: 'Loop too small', detail: 'Ride a wider loop to capture hexes' };
+  return { title: 'Loop too small', detail: 'Walk a wider loop to capture hexes' };
 }
