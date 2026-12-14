@@ -217,13 +217,12 @@ test("clubs: public listing, join requests and owner controls", async () => {
   await denied(as(db, "anon", "", `select request_join_club('${club.id}')`));
 });
 
-test("feed: club-mates see each other's finished rides; strangers and visitors see nothing", async () => {
+test("feed: followers see finished rides; strangers and visitors see nothing", async () => {
   const db = await setup();
   const C = "33333333-3333-3333-3333-333333333333";
-  await db.exec(`insert into auth.users values ('${C}');`);
-  const club = (await as(db, "authenticated", A, "select * from create_club('Feed Club')"))[0];
-  await as(db, "authenticated", B, `select * from join_club('${club.code}')`);
-  // A: one finished ride with a preview, one still recording, one flagged.
+  await db.exec(`insert into auth.users values ('${C}'); update profiles set onboarded = true;`);
+  // A is private (the default). B asks to follow, A accepts.
+  assert.equal((await as(db, "authenticated", B, `select follow_user('${A}') as s`))[0].s, "pending");
   await db.exec(`
     insert into rides (id, user_id, status, sport, distance_m, hexes_captured, preview, stolen, ended_at) values
       ('aaaaaaaa-0000-0000-0000-000000000001', '${A}', 'finished', 'bike', 3200, 31, '[[52.37,4.90],[52.38,4.91]]', '[{"username":"x","count":2}]', now()),
@@ -231,26 +230,71 @@ test("feed: club-mates see each other's finished rides; strangers and visitors s
     insert into rides (id, user_id, status, sport, distance_m, flagged, ended_at) values
       ('aaaaaaaa-0000-0000-0000-000000000003', '${A}', 'finished', 'foot', 900, true, now());
   `);
-
   const feed = (uid) => as(db, "authenticated", uid, "select * from get_feed()");
-  // A sees all three of their own rides.
   assert.equal((await feed(A)).length, 3);
-  // B (same club) sees only the finished, unflagged one, with its preview and steals.
+  assert.equal((await feed(B)).length, 0, "pending request sees nothing");
+  assert.equal((await as(db, "authenticated", B, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000001')")).length, 0);
+  assert.equal((await as(db, "authenticated", A, "select * from get_follow_requests()")).length, 1);
+  await as(db, "authenticated", A, `select answer_follow_request('${B}', true)`);
   const seen = await feed(B);
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].username.length > 0, true);
   assert.deepEqual(seen[0].preview, [[52.37, 4.9], [52.38, 4.91]]);
   assert.equal(seen[0].stolen[0].count, 2);
-  assert.equal((await as(db, "authenticated", B, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000001')")).length, 1);
   assert.equal((await as(db, "authenticated", B, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000002')")).length, 0, "not while recording");
-  // C shares no club: nothing.
+  assert.equal((await as(db, "authenticated", B, `select * from get_rider_activities('${A}')`)).length, 1);
+  const r = (await as(db, "authenticated", B, `select * from get_rider('${A}')`))[0];
+  assert.equal(Number(r.followers), 1);
+  assert.equal(r.my_status, "accepted");
+  assert.equal(r.can_see, true);
+  // C follows nobody: nothing, and A's profile stays closed to C.
   assert.equal((await feed(C)).length, 0);
-  assert.equal((await as(db, "authenticated", C, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000001')")).length, 0);
-  // Direct reads of someone else's rides are still blocked; visitors get nothing.
+  assert.equal((await as(db, "authenticated", C, `select * from get_rider_activities('${A}')`)).length, 0);
+  assert.equal((await as(db, "authenticated", C, `select * from get_follows('${A}', 'followers')`)).length, 0);
+  // Direct reads are still blocked; visitors get nothing.
+  for (const t of ["follows", "follow_codes"]) await denied(as(db, "authenticated", B, `select * from ${t}`));
   assert.equal((await as(db, "authenticated", B, `select * from rides where user_id = '${A}'`)).length, 0);
   await denied(as(db, "anon", "", "select * from get_feed()"));
   await denied(as(db, "authenticated", B, "select can_see_ride('" + A + "')"));
-  // Leaving the club hides A's rides again.
-  await as(db, "authenticated", B, `select leave_club('${club.id}')`);
+  // A removes B: hidden again.
+  await as(db, "authenticated", A, `select remove_follower('${B}')`);
   assert.equal((await feed(B)).length, 0);
+});
+
+test("followers: public profiles, follow links and the following board", async () => {
+  const db = await setup();
+  const C = "33333333-3333-3333-3333-333333333333";
+  await db.exec(`insert into auth.users values ('${C}'); update profiles set onboarded = true;`);
+  await db.exec(`insert into rides (user_id, status, ended_at) values ('${A}', 'finished', now())`);
+  // Going public accepts waiting requests; new follows are accepted straight away.
+  await as(db, "authenticated", B, `select follow_user('${A}')`);
+  await as(db, "authenticated", A, "select set_private(false)");
+  assert.equal((await as(db, "authenticated", B, `select * from get_rider('${A}')`))[0].my_status, "accepted");
+  assert.equal((await as(db, "authenticated", C, `select follow_user('${A}') as s`))[0].s, "accepted");
+  // Anyone signed in can see a public rider's activities, followed or not.
+  await as(db, "authenticated", C, `select unfollow_user('${A}')`);
+  assert.equal((await as(db, "authenticated", C, `select * from get_rider_activities('${A}')`)).length, 1);
+  await denied(as(db, "authenticated", A, "update profiles set is_private = false"));
+  await assert.rejects(as(db, "authenticated", A, `select follow_user('${A}')`), /yourself/);
+  // Search finds riders by name.
+  const name = (await db.query(`select username from profiles where id = '${B}'`)).rows[0].username;
+  assert.equal((await as(db, "authenticated", A, `select * from search_riders('${name}')`))[0].id, B);
+  assert.equal((await as(db, "authenticated", A, "select * from search_riders('x')")).length, 0, "two letters at least");
+  // B is private, but B's own link follows B straight away. Visitors see whose link it is.
+  const code = (await as(db, "authenticated", B, "select get_my_follow_code() as c"))[0].c;
+  assert.equal((await as(db, "anon", "", `select * from follow_preview('${code}')`))[0].username, name);
+  assert.equal((await as(db, "authenticated", C, `select * from follow_by_code('${code.toUpperCase()}')`))[0].id, B);
+  assert.equal((await as(db, "authenticated", C, `select * from get_rider('${B}')`))[0].my_status, "accepted");
+  // A new code stops the old link.
+  await as(db, "authenticated", B, "select reset_follow_code()");
+  await assert.rejects(as(db, "authenticated", A, `select * from follow_by_code('${code}')`), /doesn’t work/);
+  // Old club links follow the club's creator.
+  const club = (await as(db, "authenticated", A, "select * from create_club('Old Club')"))[0];
+  assert.equal((await as(db, "anon", "", `select * from follow_preview('${club.code}')`)).length, 1);
+  // Following board: C plus B (accepted); A isn't followed by C any more.
+  await db.exec(`insert into hex_ownership (round_date,h3,owner,lat,lng,boundary) select today_utc(),'f'||g,'${B}',52,4,'[]' from generate_series(1,3) g`);
+  const board = await as(db, "authenticated", C, "select * from get_following_today()");
+  assert.deepEqual(board.map((x) => x.user_id), [B, C]);
+  assert.equal((await as(db, "authenticated", C, "select * from get_following_season()")).length, 2);
+  await denied(as(db, "anon", "", "select * from get_following_today()"));
+  await denied(as(db, "anon", "", `select * from follow_by_code('${club.code}')`));
 });

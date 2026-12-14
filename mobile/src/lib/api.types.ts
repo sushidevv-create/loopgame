@@ -27,19 +27,27 @@ export type SeasonRow = {
 export type MyToday = { rank: number | null; hexes: number; riders: number };
 export type MyStats = { season_points: number; season_rank: number | null; season_distance_m: number; season_hexes: number };
 export type Profile = { id: string; username: string; color: string; onboarded: boolean };
-export type Club = {
+/** How you stand with a rider: not following, waiting for approval, following, or it's you. */
+export type FollowStatus = 'none' | 'pending' | 'accepted' | 'self';
+/** A rider's profile as others see it. */
+export type Rider = {
   id: string;
-  name: string;
-  code: string;
-  role: 'owner' | 'member';
-  members: number;
-  is_public: boolean;
-  /** Join requests waiting (owners only; 0 for members). */
-  requests: number;
+  username: string;
+  color: string;
+  is_private: boolean;
+  followers: number;
+  following: number;
+  activities: number;
+  /** You → them. */
+  my_status: FollowStatus;
+  /** Them → you. */
+  their_status: FollowStatus;
+  /** Whether you can see their rides. */
+  can_see: boolean;
 };
-export type PublicClub = { id: string; name: string; members: number; requested: boolean };
-export type JoinRequest = { user_id: string; username: string; color: string; created_at: string };
-export type ClubMember = { user_id: string; username: string; color: string; role: 'owner' | 'member'; joined_at: string };
+/** A rider in a list (search results, followers, following). */
+export type RiderRow = { id: string; username: string; color: string; my_status: FollowStatus; is_private?: boolean };
+export type FollowRequest = { id: string; username: string; color: string; created_at: string };
 export type RideRow = {
   id: string;
   started_at: string;
@@ -52,7 +60,7 @@ export type RideRow = {
   sport: Sport;
 };
 
-/** A ride as a feed card: yours, or a club-mate's (finished, with a privacy-trimmed trail). */
+/** A ride as a feed card: yours, or from a rider you follow (finished, with a privacy-trimmed trail). */
 export type FeedItem = RideRow & {
   user_id: string;
   username: string;

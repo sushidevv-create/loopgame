@@ -19,6 +19,8 @@ export type GameMapProps = {
   /** Rider's position. Native maps draw it themselves; the web map draws this dot. */
   user?: LatLng | null;
   trail?: LatLng[];
+  /** Trail colour (default lime: your live ride). Other riders' activities use their colour. */
+  trailColor?: string;
   /** Dashed hint line from the rider back to where the current loop started. */
   closeLine?: [LatLng, LatLng] | null;
   trailStart?: LatLng | null;

@@ -6,19 +6,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Loop, Pt, Step } from '../../../../supabase/functions/_shared/capture.ts';
 import type {
   CaptureEvent,
-  Club,
-  ClubMember,
   FeedbackContext,
   FeedItem,
   Hex,
   ImportResponse,
-  JoinRequest,
+  FollowRequest,
+  FollowStatus,
   LeaderRow,
   MyStats,
   MyToday,
   PointsResponse,
   Profile,
-  PublicClub,
+  Rider,
+  RiderRow,
   RideFile,
   RideRow,
   SeasonRow,
@@ -65,31 +65,25 @@ const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 800 }; // foot
 /** `at`: when the owner took it (ms), so a later re-check of an old path pass never steals it back. */
 type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][]; at?: number };
 type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
-type DemoClub = {
-  id: string;
-  name: string;
-  code: string;
-  createdBy: string | null;
-  members: { id: string; role: 'owner' | 'member'; at: number }[];
-  isPublic?: boolean;
-  /** Riders waiting to join (id, when they asked). */
-  requests?: { id: string; at: number }[];
-};
-type Rider = { id: string; username: string; color: string; sport?: Sport };
+type Follow = { from: string; to: string; status: 'pending' | 'accepted'; at: number };
+type DemoRider = { id: string; username: string; color: string; sport?: Sport };
 type DemoActivity = Omit<FeedItem, 'username' | 'color'>;
 type PerSport<T> = Record<Sport, T>;
 
 type State = {
   v: 2;
   me: Profile;
-  rivals: Rider[];
+  rivals: DemoRider[];
   anchor: { lat: number; lng: number } | null;
   round: string;
   hexes: PerSport<Record<string, Owned>>;
   /** Hexes held by each rider at the end of each finished day, per game. */
   history: PerSport<Record<string, Record<string, number>>>;
   rides: DemoRide[];
-  clubs: DemoClub[];
+  follows?: Follow[];
+  /** Your profile is private unless you switch it off. */
+  myPrivate?: boolean;
+  followCode?: string;
   /** Computer riders' recent activities, for the Home feed. */
   feed?: DemoActivity[];
   feedback: { message: string; context: FeedbackContext; at: string }[];
@@ -122,7 +116,7 @@ function fresh(): State {
       history[sport][d.toISOString().slice(0, 10)] = day;
     }
   }
-  return { v: 2, me, rivals, anchor: null, round: today(), hexes: { bike: {}, foot: {} }, history, rides: [], clubs: [], feedback: [], lastTick: Date.now() };
+  return { v: 2, me, rivals, anchor: null, round: today(), hexes: { bike: {}, foot: {} }, history, rides: [], feedback: [], lastTick: Date.now() };
 }
 
 // ---------------------------------------------------------------------------
@@ -327,9 +321,13 @@ function rivalMove(s: State): boolean {
   if (!s.anchor || Math.random() < 0.3) return false;
   const sport = pick(SPORTS);
   const counts = holdings(s, sport);
-  const active = rivalsOf(s, sport).filter((r) => (counts.get(r.id) ?? 0) < RIVAL_MAX_HEXES[sport]);
+  // Riders you follow ride more (and a bit past the cap), so your Home feed keeps moving.
+  const followed = followees(s);
+  const cap = (id: string) => RIVAL_MAX_HEXES[sport] * (followed.has(id) ? 1.5 : 1);
+  const active = rivalsOf(s, sport).filter((r) => (counts.get(r.id) ?? 0) < cap(r.id));
   if (!active.length) return false;
-  const r = pick(active);
+  const yours = active.filter((r) => followed.has(r.id));
+  const r = yours.length && Math.random() < 0.5 ? pick(yours) : pick(active);
   const { r: [a, b], roam } = SCALE[sport];
   const mine = Object.values(s.hexes[sport]).filter((h) => h.owner === DEMO_ME);
   const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), a) : offset(s.anchor, roam);
@@ -380,7 +378,7 @@ function rivalMove(s: State): boolean {
 // Reads
 // ---------------------------------------------------------------------------
 
-const riders = (s: State): Rider[] => [{ id: s.me.id, username: s.me.username, color: s.me.color }, ...s.rivals];
+const riders = (s: State): DemoRider[] => [{ id: s.me.id, username: s.me.username, color: s.me.color }, ...s.rivals];
 const riderOf = (s: State, id: string) => riders(s).find((r) => r.id === id);
 
 export async function getHexes(b: { minLat: number; minLng: number; maxLat: number; maxLng: number }, sport: Sport): Promise<Hex[]> {
@@ -481,14 +479,12 @@ export async function getRecentRides(): Promise<RideRow[]> {
   return s.rides.slice(0, 10).map(({ trail: _t, banked: _b, lastT: _l, ...r }) => r);
 }
 
-/** Riders who share a club with you (computer riders included). */
-function clubMates(s: State) {
-  const ids = new Set<string>();
-  for (const c of s.clubs) if (c.members.some((m) => m.id === DEMO_ME)) for (const m of c.members) ids.add(m.id);
-  return ids;
+/** Riders you follow (accepted). */
+function followees(s: State) {
+  return new Set(follows(s).filter((f) => f.from === DEMO_ME && f.status === 'accepted').map((f) => f.to));
 }
 
-function feedOf(s: State): FeedItem[] {
+function feedOf(s: State, only?: string): FeedItem[] {
   const mine: FeedItem[] = s.rides.map(({ trail, banked: _b, lastT: _l, ...r }) => ({
     ...r,
     user_id: DEMO_ME,
@@ -497,14 +493,15 @@ function feedOf(s: State): FeedItem[] {
     preview: trail.length > 1 ? trail.map((p) => [p.lat, p.lng] as [number, number]) : null,
     stolen: [],
   }));
-  const mates = clubMates(s);
+  const shown = only ? new Set([only]) : followees(s);
   const theirs: FeedItem[] = (s.feed ?? [])
-    .filter((a) => mates.has(a.user_id))
+    .filter((a) => shown.has(a.user_id))
     .flatMap((a) => {
       const who = riderOf(s, a.user_id);
       return who ? [{ ...a, username: who.username, color: who.color }] : [];
     });
-  return [...mine, ...theirs].sort((a, b) => b.started_at.localeCompare(a.started_at));
+  const all = only && only !== DEMO_ME ? theirs : only === DEMO_ME ? mine : [...mine, ...theirs];
+  return all.sort((a, b) => b.started_at.localeCompare(a.started_at));
 }
 
 export async function getFeed(limit = 30): Promise<FeedItem[]> {
@@ -512,251 +509,204 @@ export async function getFeed(limit = 30): Promise<FeedItem[]> {
 }
 
 export async function getActivity(rideId: string): Promise<FeedItem | null> {
-  return feedOf(await load()).find((a) => a.id === rideId) ?? null;
+  const s = await load();
+  const a = [...feedOf(s, DEMO_ME), ...(s.feed ?? []).map((x) => feedOf(s, x.user_id)).flat()].find((x) => x.id === rideId);
+  return a && canSee(s, a.user_id) ? a : null;
 }
 
 // ---------------------------------------------------------------------------
-// Clubs (local only: invite links work on this phone)
+// Followers (computer riders: every third one is private and answers requests after a moment)
 // ---------------------------------------------------------------------------
 
-const DEMO_CLUB = 'Weekend Riders';
-// Public clubs run by computer riders, so the 'Join a club' list has something in it.
-const CPU_CLUBS = ['Sunday Spinners', 'Canal Runners', 'Early Birds'];
-// Computer club owners answer a request after this long.
 const CPU_ANSWER_MS = 15_000;
+const rivalPrivate = (id: string) => Number(id.split('-')[1]) % 3 === 0;
 
-function ensureCpuClubs(s: State) {
-  for (const name of CPU_CLUBS) {
-    if (s.clubs.some((c) => c.name === name && c.createdBy !== DEMO_ME)) continue;
-    const pool = name === 'Canal Runners' ? rivalsOf(s, 'foot') : name === 'Sunday Spinners' ? rivalsOf(s, 'bike') : s.rivals;
-    const members = pool.slice(0, 4);
-    if (!members.length) continue;
-    s.clubs.push({
-      id: rid(),
-      name,
-      code: newCode(),
-      createdBy: members[0].id,
-      isPublic: true,
-      requests: [],
-      members: members.map((m, i) => ({ id: m.id, role: i === 0 ? ('owner' as const) : ('member' as const), at: i })),
-    });
+function follows(s: State): Follow[] {
+  if (!s.follows) {
+    const now = Date.now();
+    // You start out following one cyclist and one runner; two riders follow you and one asks to.
+    s.follows = [
+      { from: DEMO_ME, to: 'rival-1', status: 'accepted', at: now },
+      { from: DEMO_ME, to: 'rival-7', status: 'accepted', at: now },
+      { from: 'rival-2', to: DEMO_ME, status: 'accepted', at: now },
+      { from: 'rival-8', to: DEMO_ME, status: 'accepted', at: now },
+      { from: 'rival-4', to: DEMO_ME, status: 'pending', at: now },
+    ];
   }
-}
-
-/** Computer-run clubs accept your request after a short wait; your own clubs get a rival asking to join. */
-function settleRequests(s: State) {
+  // Private computer riders accept your request after a short wait.
   const now = Date.now();
-  let moved = false;
-  for (const c of s.clubs) {
-    if (c.createdBy === DEMO_ME) continue;
-    const mine = c.requests?.find((r) => r.id === DEMO_ME);
-    if (mine && now - mine.at > CPU_ANSWER_MS) {
-      c.requests = c.requests!.filter((r) => r.id !== DEMO_ME);
-      if (!c.members.some((m) => m.id === DEMO_ME)) c.members.push({ id: DEMO_ME, role: 'member', at: now });
-      moved = true;
-    }
-  }
-  if (moved) changed();
+  for (const f of s.follows) if (f.from === DEMO_ME && f.status === 'pending' && now - f.at > CPU_ANSWER_MS) f.status = 'accepted';
+  return s.follows;
 }
 
-export async function getMyClubs(): Promise<Club[]> {
+const isPrivate = (s: State, id: string) => (id === DEMO_ME ? s.myPrivate !== false : rivalPrivate(id));
+
+function statusOf(s: State, from: string, to: string): FollowStatus {
+  if (from === to) return 'self';
+  return follows(s).find((f) => f.from === from && f.to === to)?.status ?? 'none';
+}
+
+function canSee(s: State, id: string) {
+  return id === DEMO_ME || !isPrivate(s, id) || statusOf(s, DEMO_ME, id) === 'accepted';
+}
+
+function row(s: State, id: string): RiderRow | null {
+  const who = riderOf(s, id);
+  return who ? { id, username: who.username, color: who.color, my_status: statusOf(s, DEMO_ME, id), is_private: isPrivate(s, id) } : null;
+}
+
+export async function getRider(id: string): Promise<Rider | null> {
   const s = await load();
-  settleRequests(s);
-  return s.clubs
-    .filter((c) => c.members.some((m) => m.id === DEMO_ME))
-    .map((c) => {
-      const role = c.members.find((m) => m.id === DEMO_ME)!.role;
-      return {
-        id: c.id,
-        name: c.name,
-        code: c.code,
-        role,
-        members: c.members.length,
-        is_public: !!c.isPublic,
-        requests: role === 'owner' ? (c.requests?.length ?? 0) : 0,
-      };
-    });
-}
-
-export async function listPublicClubs(search?: string): Promise<PublicClub[]> {
-  const s = await load();
-  ensureCpuClubs(s);
-  settleRequests(s);
-  const q = search?.trim().toLowerCase() ?? '';
-  return s.clubs
-    .filter((c) => c.isPublic && !c.members.some((m) => m.id === DEMO_ME) && (!q || c.name.toLowerCase().includes(q)))
-    .sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name))
-    .map((c) => ({ id: c.id, name: c.name, members: c.members.length, requested: !!c.requests?.some((r) => r.id === DEMO_ME) }));
-}
-
-function club(s: State, id: string) {
-  const c = s.clubs.find((x) => x.id === id);
-  if (!c) throw new Error('That club no longer exists.');
-  return c;
-}
-
-function owned(s: State, id: string) {
-  const c = club(s, id);
-  if (!c.members.some((m) => m.id === DEMO_ME && m.role === 'owner')) throw new Error('Only the club owner can do that.');
-  return c;
-}
-
-export async function requestJoinClub(clubId: string) {
-  const s = await load();
-  const c = club(s, clubId);
-  if (!c.isPublic) throw new Error('That club isn’t taking requests.');
-  if (c.members.some((m) => m.id === DEMO_ME)) return;
-  c.requests = [...(c.requests ?? []).filter((r) => r.id !== DEMO_ME), { id: DEMO_ME, at: Date.now() }];
-  changed();
-}
-
-export async function cancelJoinRequest(clubId: string) {
-  const s = await load();
-  const c = club(s, clubId);
-  c.requests = (c.requests ?? []).filter((r) => r.id !== DEMO_ME);
-  changed();
-}
-
-export async function getJoinRequests(clubId: string): Promise<JoinRequest[]> {
-  const s = await load();
-  const c = owned(s, clubId);
-  return (c.requests ?? []).flatMap((r) => {
-    const who = riderOf(s, r.id);
-    return who ? [{ user_id: r.id, username: who.username, color: who.color, created_at: new Date(r.at).toISOString() }] : [];
-  });
-}
-
-export async function answerJoinRequest(clubId: string, userId: string, accept: boolean) {
-  const s = await load();
-  const c = owned(s, clubId);
-  if (!c.requests?.some((r) => r.id === userId)) throw new Error('That request is no longer waiting.');
-  c.requests = c.requests.filter((r) => r.id !== userId);
-  if (accept && !c.members.some((m) => m.id === userId)) c.members.push({ id: userId, role: 'member', at: Date.now() });
-  changed();
-}
-
-export async function getClubMembers(clubId: string): Promise<ClubMember[]> {
-  const s = await load();
-  const c = club(s, clubId);
-  if (!c.members.some((m) => m.id === DEMO_ME)) return [];
-  return [...c.members]
-    .sort((a, b) => (a.role === b.role ? a.at - b.at : a.role === 'owner' ? -1 : 1))
-    .flatMap((m) => {
-      const who = riderOf(s, m.id);
-      return who ? [{ user_id: m.id, username: who.username, color: who.color, role: m.role, joined_at: new Date(m.at).toISOString() }] : [];
-    });
-}
-
-export async function setClubPublic(clubId: string, isPublic: boolean) {
-  const s = await load();
-  const c = owned(s, clubId);
-  c.isPublic = isPublic;
-  if (!isPublic) c.requests = [];
-  else if (!c.requests?.length) {
-    // Someone notices your club straight away, so there's a request to answer.
-    const asker = s.rivals.find((r) => !c.members.some((m) => m.id === r.id));
-    if (asker) c.requests = [{ id: asker.id, at: Date.now() }];
-  }
-  changed();
-}
-
-export async function renameClub(clubId: string, name: string) {
-  const s = await load();
-  const n = name.trim();
-  if (n.length < 3 || n.length > 40) throw new Error('Club names are 3–40 characters.');
-  owned(s, clubId).name = n;
-  changed();
-}
-
-export async function resetClubCode(clubId: string) {
-  const s = await load();
-  const c = owned(s, clubId);
-  c.code = newCode();
-  changed();
-  return c.code;
-}
-
-export async function removeClubMember(clubId: string, userId: string) {
-  const s = await load();
-  const c = owned(s, clubId);
-  if (userId === DEMO_ME) throw new Error('You can’t remove yourself. Leave the club instead.');
-  c.members = c.members.filter((m) => m.id !== userId || m.role === 'owner');
-  changed();
-}
-
-export async function clubPreview(code: string) {
-  const s = await load();
-  const c = s.clubs.find((x) => x.code === code.trim().toLowerCase());
-  return c ? { name: c.name, members: c.members.length } : { name: DEMO_CLUB, members: s.rivals.length };
-}
-
-export async function createClub(name: string) {
-  const s = await load();
-  const n = name.trim();
-  if (n.length < 3 || n.length > 40) throw new Error('Club names are 3–40 characters.');
-  if (s.clubs.filter((c) => c.createdBy === DEMO_ME).length >= 3) throw new Error('You can create up to 3 clubs.');
-  // A cyclist and a runner join straight away, so both club boards have someone to race.
-  const friends = SPORTS.map((sp) => pick(rivalsOf(s, sp)));
-  const club: DemoClub = {
-    id: rid(),
-    name: n,
-    code: newCode(),
-    createdBy: DEMO_ME,
-    members: [{ id: DEMO_ME, role: 'owner', at: Date.now() }, ...friends.map((f, i) => ({ id: f.id, role: 'member' as const, at: Date.now() + i + 1 }))],
+  const who = riderOf(s, id);
+  if (!who) return null;
+  const fs = follows(s);
+  return {
+    id,
+    username: who.username,
+    color: who.color,
+    is_private: isPrivate(s, id),
+    followers: fs.filter((f) => f.to === id && f.status === 'accepted').length,
+    following: fs.filter((f) => f.from === id && f.status === 'accepted').length,
+    activities: id === DEMO_ME ? s.rides.filter((r) => r.status === 'finished').length : (s.feed ?? []).filter((a) => a.user_id === id).length,
+    my_status: statusOf(s, DEMO_ME, id),
+    their_status: statusOf(s, id, DEMO_ME),
+    can_see: canSee(s, id),
   };
-  s.clubs.push(club);
-  changed();
-  return { id: club.id, name: club.name, code: club.code };
 }
 
-export async function joinClub(code: string) {
+export async function getRiderActivities(id: string): Promise<FeedItem[]> {
   const s = await load();
-  let c = s.clubs.find((x) => x.code === code.trim().toLowerCase());
-  if (!c) {
-    // Any other code joins the demo club of computer riders.
-    c = s.clubs.find((x) => x.name === DEMO_CLUB && x.createdBy === null);
-    if (!c) {
-      c = { id: rid(), name: DEMO_CLUB, code: newCode(), createdBy: null, members: s.rivals.map((r, i) => ({ id: r.id, role: 'member' as const, at: i })) };
-      s.clubs.push(c);
-    }
+  return canSee(s, id) ? feedOf(s, id).slice(0, 30) : [];
+}
+
+export async function searchRiders(q: string): Promise<RiderRow[]> {
+  const s = await load();
+  const t = q.trim().toLowerCase();
+  if (t.length < 2) return [];
+  return s.rivals
+    .filter((r) => r.username.toLowerCase().includes(t))
+    .slice(0, 20)
+    .flatMap((r) => row(s, r.id) ?? []);
+}
+
+export async function getFollows(id: string, kind: 'followers' | 'following'): Promise<RiderRow[]> {
+  const s = await load();
+  if (!canSee(s, id)) return [];
+  return follows(s)
+    .filter((f) => f.status === 'accepted' && (kind === 'followers' ? f.to === id : f.from === id))
+    .flatMap((f) => row(s, kind === 'followers' ? f.from : f.to) ?? [])
+    .sort((a, b) => a.username.localeCompare(b.username));
+}
+
+export async function getFollowRequests(): Promise<FollowRequest[]> {
+  const s = await load();
+  return follows(s)
+    .filter((f) => f.to === DEMO_ME && f.status === 'pending')
+    .flatMap((f) => {
+      const who = riderOf(s, f.from);
+      return who ? [{ id: f.from, username: who.username, color: who.color, created_at: new Date(f.at).toISOString() }] : [];
+    });
+}
+
+export async function followRider(id: string): Promise<FollowStatus> {
+  const s = await load();
+  if (id === DEMO_ME) throw new Error('You can’t follow yourself.');
+  if (!riderOf(s, id)) throw new Error('Rider not found.');
+  const fs = follows(s);
+  if (!fs.some((f) => f.from === DEMO_ME && f.to === id)) {
+    fs.push({ from: DEMO_ME, to: id, status: isPrivate(s, id) ? 'pending' : 'accepted', at: Date.now() });
+    changed();
   }
-  if (!c.members.some((m) => m.id === DEMO_ME)) c.members.push({ id: DEMO_ME, role: 'member', at: Date.now() });
-  c.requests = (c.requests ?? []).filter((r) => r.id !== DEMO_ME);
-  changed();
-  return { id: c.id, name: c.name };
+  return statusOf(s, DEMO_ME, id);
 }
 
-export async function leaveClub(clubId: string) {
+export async function unfollowRider(id: string) {
   const s = await load();
-  const c = s.clubs.find((x) => x.id === clubId);
-  if (c) c.members = c.members.filter((m) => m.id !== DEMO_ME);
+  s.follows = follows(s).filter((f) => !(f.from === DEMO_ME && f.to === id));
   changed();
 }
 
-function clubMembers(s: State, clubId: string): Set<string> | null {
-  const c = s.clubs.find((x) => x.id === clubId);
-  if (!c || !c.members.some((m) => m.id === DEMO_ME)) return null;
-  return new Set(c.members.map((m) => m.id));
+export async function answerFollowRequest(id: string, accept: boolean) {
+  const s = await load();
+  const fs = follows(s);
+  const f = fs.find((x) => x.from === id && x.to === DEMO_ME && x.status === 'pending');
+  if (!f) return;
+  if (accept) f.status = 'accepted';
+  else s.follows = fs.filter((x) => x !== f);
+  changed();
 }
 
-export async function getClubToday(clubId: string, sport: Sport): Promise<LeaderRow[]> {
+export async function removeFollower(id: string) {
   const s = await load();
-  const ids = clubMembers(s, clubId);
-  if (!ids) return [];
+  s.follows = follows(s).filter((f) => !(f.from === id && f.to === DEMO_ME));
+  changed();
+}
+
+export async function setPrivate(p: boolean) {
+  const s = await load();
+  s.myPrivate = p;
+  if (!p) for (const f of follows(s)) if (f.to === DEMO_ME) f.status = 'accepted';
+  changed();
+}
+
+export async function getMyFollowCode() {
+  const s = await load();
+  if (!s.followCode) {
+    s.followCode = newCode();
+    changed();
+  }
+  return s.followCode;
+}
+
+export async function resetFollowCode() {
+  const s = await load();
+  s.followCode = newCode();
+  changed();
+  return s.followCode;
+}
+
+/** Demo links all lead to the same computer rider (or to you, for your own link). */
+const LINK_RIDER = 'rival-2';
+
+export async function followPreview(code: string) {
+  const s = await load();
+  const id = code.trim().toLowerCase() === s.followCode ? DEMO_ME : LINK_RIDER;
+  const who = riderOf(s, id);
+  if (!who) return null;
+  return { username: who.username, color: who.color, followers: follows(s).filter((f) => f.to === id && f.status === 'accepted').length };
+}
+
+export async function followByCode(code: string) {
+  const s = await load();
+  const id = code.trim().toLowerCase() === s.followCode ? DEMO_ME : LINK_RIDER;
+  if (id !== DEMO_ME) {
+    const fs = follows(s);
+    const f = fs.find((x) => x.from === DEMO_ME && x.to === id);
+    if (f) f.status = 'accepted';
+    else fs.push({ from: DEMO_ME, to: id, status: 'accepted', at: Date.now() });
+    changed();
+  }
+  return { id, username: riderOf(s, id)!.username };
+}
+
+/** You plus riders you follow who play this game. */
+function followingIds(s: State, sport: Sport) {
+  return new Set([DEMO_ME, ...[...followees(s)].filter((id) => (riderOf(s, id)?.sport ?? 'bike') === sport)]);
+}
+
+export async function getFollowingToday(sport: Sport): Promise<LeaderRow[]> {
+  const s = await load();
   const counts = holdings(s, sport);
-  // Members who play this game (you always show).
-  const list = [...ids]
+  const list = [...followingIds(s, sport)]
     .map((id) => ({ id, hexes: counts.get(id) ?? 0, who: riderOf(s, id)! }))
-    .filter((x) => x.who && (x.id === DEMO_ME || (x.who.sport ?? 'bike') === sport));
+    .filter((x) => x.who);
   list.sort((a, b) => b.hexes - a.hexes || a.who.username.localeCompare(b.who.username));
   return list.map((x, i) => ({ rank: i + 1, user_id: x.id, username: x.who.username, color: x.who.color, hexes: x.hexes, points: 0, riders: list.length }));
 }
 
-export async function getClubSeason(clubId: string, sport: Sport): Promise<SeasonRow[]> {
+export async function getFollowingSeason(sport: Sport): Promise<SeasonRow[]> {
   const s = await load();
-  const all = clubMembers(s, clubId);
-  if (!all) return [];
-  const ids = new Set([...all].filter((id) => id === DEMO_ME || (riderOf(s, id)?.sport ?? 'bike') === sport));
+  const ids = followingIds(s, sport);
   return toSeasonRows(s, season(s, sport, ids), ids);
 }
 

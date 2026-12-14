@@ -4,14 +4,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F } from '../lib/theme';
 import { Glass } from './Glass';
-import { HomeIcon, MapIcon, UserIcon, UsersIcon } from './Icons';
+import { HomeIcon, MapIcon, TrophyIcon, UserIcon } from './Icons';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 const ICONS: Record<string, (p: { color: string }) => ReactElement> = {
   index: HomeIcon,
   map: MapIcon,
-  clubs: UsersIcon,
+  leaderboard: TrophyIcon,
   profile: UserIcon,
 };
 
@@ -23,7 +23,7 @@ export function useTabBarSpace() {
 }
 
 /**
- * Floating glass tab bar for navigation (Home, Map, Clubs, You), with the Record action as a
+ * Floating glass tab bar for navigation (Home, Map, Leaderboard, You), with the Record action as a
  * separate lime button beside it — a tab bar is for moving around, not for actions.
  */
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {

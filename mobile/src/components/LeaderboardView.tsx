@@ -3,16 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Body, Display, Muted } from './ui';
 import { useRoundCountdown } from '../hooks/useCountdown';
-import {
-  getClubSeason,
-  getClubToday,
-  getMyClubs,
-  getSeasonLeaderboard,
-  getTodayLeaderboard,
-  type Club,
-  type LeaderRow,
-  type SeasonRow,
-} from '../lib/api';
+import { getFollowingSeason, getFollowingToday, getSeasonLeaderboard, getTodayLeaderboard, type LeaderRow, type SeasonRow } from '../lib/api';
 import { SportSwitch } from './SportSwitch';
 import { useUserId } from '../lib/auth';
 import { useSport } from '../lib/sport';
@@ -21,28 +12,23 @@ import { C, F } from '../lib/theme';
 import { useTabBarSpace } from './TabBar';
 
 type Period = 'today' | 'season';
-/** A club id, or one of the open scopes. */
-type Scope = string | 'near' | 'global';
+type Scope = 'following' | 'near' | 'global';
 type Row = { key: string; rank: number; name: string; color: string; sub: string; value: string; valueLabel: string; extra?: string; me: boolean };
 
-/**
- * Today / season boards for everyone, nearby or one club. Shown inside the Clubs tab, and on a
- * club's page with `clubId` (then it stays on that club and hides the scope chips).
- */
-export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
+/** Today / season boards for the riders you follow, riders near you, or everyone. Tap a row for their profile. */
+export function LeaderboardView() {
   const barSpace = useTabBarSpace();
   const me = useUserId();
   const { sport } = useSport();
   const countdown = useRoundCountdown();
   const [period, setPeriod] = useState<Period>('today');
-  const [clubs, setClubs] = useState<Club[]>([]);
-  const [scope, setScope] = useState<Scope | null>(clubId ?? null);
+  const [scope, setScope] = useState<Scope>('following');
   const [rows, setRows] = useState<Row[]>([]);
   const [riders, setRiders] = useState(0);
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  const club = clubs.find((c) => c.id === scope) ?? null;
+  const following = scope === 'following';
 
   const toTodayRows = useCallback(
     (data: LeaderRow[], showPoints: boolean): Row[] =>
@@ -79,17 +65,9 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
     setLoading(true);
     setNote(null);
     try {
-      const myClubs = await getMyClubs();
-      setClubs(myClubs);
-      // Default to the rider's first club.
-      let s = clubId ?? scope;
-      if (!clubId && (s === null || (s !== 'near' && s !== 'global' && !myClubs.some((c) => c.id === s)))) {
-        s = myClubs[0]?.id ?? 'global';
-        setScope(s);
-      }
-
-      if (s !== null && s !== 'near' && s !== 'global') {
-        const data = period === 'today' ? toTodayRows(await getClubToday(s, sport), false) : toSeasonRows(await getClubSeason(s, sport));
+      const s = scope;
+      if (s === 'following') {
+        const data = period === 'today' ? toTodayRows(await getFollowingToday(sport), false) : toSeasonRows(await getFollowingSeason(sport));
         setRiders(data.length);
         setRows(data);
         return;
@@ -118,7 +96,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [period, scope, sport, toTodayRows, toSeasonRows, clubId]);
+  }, [period, scope, sport, toTodayRows, toSeasonRows]);
 
   useFocusEffect(
     useCallback(() => {
@@ -127,7 +105,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
   );
 
   const scopes: { id: Scope; label: string }[] = [
-    ...clubs.map((c) => ({ id: c.id, label: c.name })),
+    { id: 'following', label: 'Following' },
     { id: 'near', label: 'Near me' },
     { id: 'global', label: 'Global' },
   ];
@@ -137,7 +115,12 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
   const pinMine = !!mine && mine.rank > 7;
 
   const renderRow = (item: Row) => (
-          <View style={[st.item, item.me && st.itemMe]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${item.rank}. ${item.name}, ${item.value} ${item.valueLabel}`}
+            onPress={() => router.push({ pathname: '/rider/[id]', params: { id: item.key } })}
+            style={[st.item, item.me && st.itemMe]}
+          >
             <Text style={[st.rank, { color: item.rank <= 3 ? C.text : C.muted }]}>{item.rank}</Text>
             <View style={[st.avatar, { backgroundColor: item.color }]}>
               <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
@@ -153,7 +136,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
               <Muted style={{ fontSize: 13 }}>{item.valueLabel}</Muted>
             </View>
             {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.text : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
-          </View>
+          </Pressable>
   );
 
   return (
@@ -161,7 +144,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
       <View style={st.header}>
         <SportSwitch />
 
-        {clubId ? null : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {scopes.map((s) => {
             const on = s.id === scope;
             return (
@@ -178,7 +161,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
               </Pressable>
             );
           })}
-        </ScrollView>}
+        </ScrollView>
 
         <View style={st.segment}>
           {(['today', 'season'] as Period[]).map((p) => (
@@ -199,10 +182,10 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
         <View style={st.row}>
           <Muted>
             {period === 'today'
-              ? `Round ends in ${countdown}, ${riders} ${club ? 'members' : 'riders'}`
-              : `This month, ${riders} ${club ? 'members' : 'riders scored'}`}
+              ? `Round ends in ${countdown}, ${riders} riders`
+              : `This month, ${riders} ${following ? 'riders' : 'riders scored'}`}
           </Muted>
-          <Muted>{club ? (period === 'today' ? 'Club ranking' : 'Daily club top 10 score') : period === 'today' ? 'Top 10 earn points' : 'Points from daily top 10'}</Muted>
+          <Muted>{following ? (period === 'today' ? 'You and who you follow' : 'Points from daily top 10') : period === 'today' ? 'Top 10 earn points' : 'Points from daily top 10'}</Muted>
         </View>
         {sport === 'foot' && period === 'today' ? (
           <Muted>On foot hexagons are smaller (about 50 m), so counts are higher than on Bike.</Muted>
@@ -212,7 +195,7 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.key}
-        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: clubId ? 24 : barSpace + 16, maxWidth: 640, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: barSpace + 16, maxWidth: 640, width: '100%', alignSelf: 'center' }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}
         ListEmptyComponent={
           !loading ? (
@@ -224,10 +207,10 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
           ) : undefined
         }
         ListFooterComponent={
-          !clubs.length && !loading && !clubId ? (
-            <Pressable accessibilityRole="button" onPress={() => router.navigate('/clubs')} style={st.clubCta}>
-              <Body style={{ fontFamily: F.bodySemi }}>Ride with a club?</Body>
-              <Muted style={{ color: C.textSoft }}>Create one or join one under My clubs.</Muted>
+          following && rows.length <= 1 && !loading ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={st.cta}>
+              <Body style={{ fontFamily: F.bodySemi }}>Race your friends</Body>
+              <Muted style={{ color: C.textSoft }}>Find riders to follow, or share your profile link.</Muted>
             </Pressable>
           ) : undefined
         }
@@ -255,5 +238,5 @@ const st = StyleSheet.create({
   avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
   pts: { width: 48, textAlign: 'right', fontFamily: F.display, fontSize: 17 },
-  clubCta: { marginTop: 16, marginHorizontal: 8, padding: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 4 },
+  cta: { marginTop: 16, marginHorizontal: 8, padding: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 4 },
 });

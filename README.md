@@ -3,9 +3,12 @@
 Every hexagon you ride, run or walk through becomes yours for the day, and closing a loop takes
 everything inside it too.
 **Bike** and **On foot** (running and walking) are two separate games in one app, each with its own
-map, leaderboards, season points and club boards. Ride through or loop around a rival's
+map, leaderboards and season points. Ride through or loop around a rival's
 ground to take it. The map resets at midnight UTC; the daily top 10 earn points toward a monthly
-season. Clubs get an invite link and their own leaderboard. Points only — no money.
+season. Follow other riders to see their rides on Home and race them on the Following board.
+Profiles are private by default (you approve each follower) or public. Everyone has a "follow me"
+link. Points only — no money. (Clubs were replaced by followers in Dec 2026: club tables are kept but
+unused, and old club invite links follow the club's creator.)
 
 Runs in the phone's browser (no app store). Rides are recorded live with the phone's GPS.
 File import (Strava / Garmin .gpx, .tcx, .fit, .zip) still works on the server but its button is hidden
@@ -13,7 +16,7 @@ for now; Strava Connect is planned instead (see ROADMAP.md).
 
 ```
 mobile/                 Expo app (React Native + web). Deployed to Vercel as the website.
-supabase/migrations/    Database: tables, permissions, leaderboards, clubs, daily points job
+supabase/migrations/    Database: tables, permissions, leaderboards, followers, daily points job
 supabase/functions/     `ride` server function: live rides, file imports, feedback → GitHub issues
 supabase/tests/         Capture engine, file formats and database permission tests
 tools/browser-check/    Headless-Chrome screen checks against a fake backend
@@ -24,7 +27,7 @@ LOOP_LOG.md, ROADMAP.md, LOOP_PLAYBOOK.md   Working files of the scheduled build
 ## Demo mode (no sign-in, no server)
 
 Set `EXPO_PUBLIC_DEMO=1` when building and the whole game runs on the phone: no sign-in, computer
-rivals that ride loops near you (and steal your ground), local leaderboards and clubs.
+rivals that ride loops near you (and steal your ground), local leaderboards and computer riders to follow.
 The browser test drives a pretend ride at 8× speed through `/ride?sim=1` (demo builds only; there is no button). It uses the same capture engine as the
 server (`supabase/functions/_shared/capture.ts`). Progress is saved in that browser only.
 
@@ -82,7 +85,7 @@ Feedback is stored in the database either way; with these secrets each message a
 ### 5. Check it on your phone
 
 Open the Vercel address → **Get started** → sign in with the emailed code → pick a name → allow location →
-**Profile → Start a club** → **Invite riders** and send the link to your club chat. Ride a loop (≥400 m, back
+**You → Share profile** and send the link to your riding chat (whoever opens it follows you). Ride a loop (≥400 m, back
 to your start) and the inside fills with your colour.
 
 ## Game rules
@@ -96,7 +99,7 @@ to your start) and the inside fills with your colour.
 | Two games | `bike` and `foot` never share territory or boards | `sport` column; `Sport` in `capture.ts` |
 | Anti-cheat | GPS worse than 30 m ignored; faster than 60 km/h (bike) or 20 km/h (foot) cuts the trail; mock GPS rejected (native) | `maxAccuracyM`, `MAX_SPEED_MPS` |
 | Round | 00:00–24:00 UTC | `today_utc()` |
-| Points | top 10: 100, 80, 65, 50, 40, 30, 25, 20, 15, 10 | `close_round()`, club season, `POINTS` in the app |
+| Points | top 10: 100, 80, 65, 50, 40, 30, 25, 20, 15, 10 | `close_round()`, Following season, `POINTS` in the app |
 | Imports | today's round only, each file once; the file's own activity type picks the map | `importRide()` in `supabase/functions/ride/index.ts`, `sportFromLabel()` |
 
 ## Development

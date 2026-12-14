@@ -168,9 +168,9 @@ def main():
         page.get_by_role("button", name=re.compile(r"^Start (Bike|On foot)$")).wait_for(timeout=20000)
         shot(page, "demo-5e-record", settle=2)
 
-        # 4. Leaderboards (on foot, then bike), in the Clubs tab.
-        page.goto(BASE + "/clubs")
-        page.get_by_role("tab", name="My clubs").wait_for(timeout=20000)
+        # 4. Leaderboards (on foot, then bike): Following is the default board.
+        page.goto(BASE + "/leaderboard")
+        page.get_by_role("button", name="Following", exact=True).wait_for(timeout=20000)
         time.sleep(2)
         shot(page, "demo-6-leaders-today")
         page.get_by_text("Season").click()
@@ -178,42 +178,37 @@ def main():
         page.get_by_role("tab", name="Bike map").last.click()
         time.sleep(3)
         shot(page, "demo-7b-leaders-season-bike")
-
-        # 5. Clubs tab → My clubs (no feedback form or demo reset anywhere).
-        page.get_by_role("tab", name="My clubs").click()
-        page.get_by_placeholder("Club name").wait_for(timeout=20000)
         assert page.get_by_text("Send feedback").count() == 0 and page.get_by_text("Start demo over").count() == 0
-        page.get_by_placeholder("Club name").fill("Test Wheelers")
-        page.get_by_role("button", name="Create", exact=True).click()
-        page.get_by_text("Invite riders").wait_for(timeout=10000)
-        shot(page, "demo-8-profile")
 
-        # 5b. Join a public club (computer clubs answer after ~15 s) and run your own club's settings.
-        page.get_by_text("Join a club").wait_for(timeout=10000)
-        page.get_by_role("button", name="Ask to join Sunday Spinners").click()
-        page.get_by_role("button", name="Cancel request to join Sunday Spinners").wait_for(timeout=10000)
-        page.get_by_role("button", name="Manage Test Wheelers").click()
-        page.get_by_label("List this club publicly").click()
-        page.get_by_role("button", name=re.compile(r"^Accept ")).first.wait_for(timeout=10000)
-        shot(page, "demo-8b-club-manage")
-        page.get_by_role("button", name=re.compile(r"^Accept ")).first.click()
-        page.get_by_text("No requests right now.").wait_for(timeout=10000)
-        time.sleep(17)
-        page.get_by_label("Search clubs").fill("canal")
-        page.get_by_text("Canal Runners").first.wait_for(timeout=10000)
-        assert page.get_by_role("button", name="Ask to join Sunday Spinners").count() == 0, "search filters the list"
+        # 5. Find riders: a public rider is followed straight away, a private one gets a request.
+        page.goto(BASE + "/search")
+        page.get_by_label("Search riders").fill("kees")
+        page.get_by_role("button", name="Follow kees.cycles").click()
+        page.get_by_role("button", name="Following kees.cycles").wait_for(timeout=10000)
+        page.get_by_label("Search riders").fill("ana")
+        page.get_by_role("button", name="Follow ana_spins").click()
+        page.get_by_role("button", name="Requested ana_spins").wait_for(timeout=10000)
+        shot(page, "demo-8-search", settle=1)
+        page.get_by_role("button", name="Open ana_spins’s profile").click()
+        page.get_by_text("This profile is private").wait_for(timeout=10000)
+        shot(page, "demo-8b-private-profile", settle=2)
+        time.sleep(17)  # the computer rider accepts
         page.reload()
-        page.get_by_role("tab", name="My clubs").click()
-        page.get_by_role("button", name="Leave Sunday Spinners").wait_for(timeout=20000)
-        print("clubs: request accepted by the computer owner; your club accepted a rider")
-        shot(page, "demo-8c-clubs-joined")
-        page.get_by_role("tab", name="Leaderboard").click()
-        page.get_by_text("Test Wheelers").first.wait_for(timeout=10000)
-        time.sleep(2)
-        shot(page, "demo-9-club-board")
+        page.get_by_role("button", name="Following", exact=True).wait_for(timeout=20000)
+        assert page.get_by_text("This profile is private").count() == 0
+        print("followers: public followed at once; private accepted the request")
+        shot(page, "demo-8c-rider-profile", settle=2)
 
-        # 6. Reload: progress is kept.
-        # 5c. Home feed now includes club-mates' (computer riders') activities.
+        # 5b. Your follow requests: accept the one waiting.
+        page.goto(BASE + "/profile")
+        page.get_by_text("1 follow request").click()
+        page.get_by_role("button", name=re.compile(r"^Accept ")).first.click()
+        page.get_by_text("No requests waiting.").wait_for(timeout=10000)
+        page.get_by_role("tab", name="Followers").click()
+        page.get_by_role("button", name=re.compile(r"^Remove ")).first.wait_for(timeout=10000)
+        shot(page, "demo-9-followers", settle=1)
+
+        # 5c. Home feed includes riders you follow.
         titles = re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) (walk|ride)$")
         cards = 0
         for _ in range(10):
@@ -223,13 +218,17 @@ def main():
             if cards > 2:
                 break
             time.sleep(10)
-        print("home feed cards (yours + club-mates):", cards)
+        print("home feed cards (yours + people you follow):", cards)
         if cards <= 2:
             shot(page, "demo-FAIL-home-feed", settle=1)
-            print(page.evaluate("JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('loop.demo.v5')||'{}')))"))
-            print(page.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('loop.demo.v5')||'{}');return JSON.stringify({feed:(s.feed||[]).map(f=>f.user_id),clubs:(s.clubs||[]).map(c=>[c.name,c.members.map(m=>m.id)])})})()"))
-        assert cards > 2, "club-mates' activities show on Home"
-        shot(page, "demo-5f-home-clubmates", settle=2)
+        assert cards > 2, "followed riders' activities show on Home"
+        shot(page, "demo-5f-home-following", settle=2)
+        # An activity from someone you follow, then their profile from the sheet.
+        page.get_by_label(re.compile(r"(walk|ride), [\d.]+ km")).filter(has_not_text="You").first.click()
+        page.get_by_text("Distance").first.wait_for(timeout=20000)
+        time.sleep(18)  # software-rendered map
+        shot(page, "demo-5g-activity-other", settle=1)
+
         page.goto(BASE + "/map")
         page.get_by_text("Your rank today").first.wait_for(timeout=30000)
         time.sleep(6)
@@ -244,16 +243,13 @@ def main():
         shot(page, "demo-11b-you-grid", settle=1)
         page.get_by_role("tab", name="Stats").click()
         page.get_by_text("Your territory colour").wait_for(timeout=20000)
+        # Going public (nobody is waiting now, so no question).
+        page.get_by_label("Private profile").click()
+        page.get_by_text("Anyone can follow you and see your rides.").wait_for(timeout=10000)
+        page.get_by_role("button", name="Share", exact=True).click()
+        page.get_by_text(re.compile(r"/join/[a-z0-9]{8}$")).wait_for(timeout=10000)
         shot(page, "demo-11c-you-stats", settle=1)
-        # Club page from the profile badge.
-        page.get_by_role("link", name="Open Test Wheelers").click()
-        page.get_by_role("tab", name="Members").wait_for(timeout=20000)
-        shot(page, "demo-12-club-page", settle=2)
-        page.get_by_role("tab", name="Members").click()
-        page.get_by_text("Owner").first.wait_for(timeout=10000)
-        page.get_by_role("tab", name=re.compile(r"^Settings")).click()
-        page.get_by_role("button", name="Manage Test Wheelers").wait_for(timeout=10000)
-        print("club page: board, members and settings tabs work")
+        print("privacy switch and follow link work")
         print("demo loop button gone:", page.get_by_text("Demo loop").count() == 0, "| for real gone:", page.get_by_text("For real").count() == 0)
 
         check_install(browser)

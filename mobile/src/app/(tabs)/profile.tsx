@@ -1,9 +1,8 @@
-// You: Strava-style profile. Header with name, clubs and season totals; tabs for Activities,
-// My grid (today's territory) and Stats (season numbers, colour, settings).
+// You: profile hero with followers and following, season totals, then tabs for Activities,
+// My grid (today's territory) and Stats (season numbers, colour, privacy, settings).
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ActivityCard } from '../../components/ActivityCard';
 import { GameMap } from '../../components/GameMap';
 import type { GameMapHandle } from '../../components/GameMap.types';
@@ -12,20 +11,26 @@ import { SportSwitch } from '../../components/SportSwitch';
 import { Body, Button, Display, Muted } from '../../components/ui';
 import { useHexes } from '../../hooks/useHexes';
 import {
-  getMyClubs,
+  getFollowRequests,
+  getMyFollowCode,
   getMyStats,
   getMyToday,
   getProfile,
   getRecentRides,
+  getRider,
+  resetFollowCode,
+  setPrivate,
   updateProfile,
-  type Club,
   type MyStats,
   type Profile,
   type RideRow,
+  type Rider,
 } from '../../lib/api';
+import { RiderHeader } from '../../components/RiderHeader';
+import { inviteUrl, shareProfile } from '../../lib/invite';
 import { signOutOrReset, useAuth, useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
-import { notify } from '../../lib/dialog';
+import { confirm as ask, notify } from '../../lib/dialog';
 import { km } from '../../lib/geo';
 import { currentPosition } from '../../lib/location';
 import { SPORT_LABEL, useSport } from '../../lib/sport';
@@ -51,7 +56,10 @@ export default function YouScreen() {
   const [stats, setStats] = useState<MyStats | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
   const [trails, setTrails] = useState<Record<string, LatLng[]>>({});
-  const [clubs, setClubs] = useState<Club[]>([]);
+  const [rider, setRider] = useState<Rider | null>(null);
+  const [requests, setRequests] = useState(0);
+  const [code, setCode] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
@@ -60,11 +68,12 @@ export default function YouScreen() {
     if (!me) return;
     setLoading(true);
     try {
-      const [p, s, r, c] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me), getMyClubs()]);
+      const [p, s, r, who, reqs] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me), getRider(me), getFollowRequests()]);
       setProfile(p);
       setStats(s);
       setRides(r);
-      setClubs(c);
+      setRider(who);
+      setRequests(reqs.length);
       setTrails(await loadTrails(r.map((x) => x.id)));
     } catch (e) {
       notify('Could not load your profile', e instanceof Error ? e.message : String(e));
@@ -105,71 +114,109 @@ export default function YouScreen() {
     }
   }
 
+  async function share() {
+    if (!profile) return;
+    setSharing(true);
+    try {
+      const c = code ?? (await getMyFollowCode());
+      setCode(c);
+      if ((await shareProfile(profile.username, c)) === 'copied') notify('Link copied', 'Anyone who opens it follows you. Send it to your riding friends.');
+    } catch (e) {
+      notify('Couldn’t share your profile', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  async function newLink() {
+    if (!(await ask('Make a new link?', 'Your old link stops working. People who already follow you stay.', 'New link'))) return;
+    try {
+      setCode(await resetFollowCode());
+    } catch (e) {
+      notify('Couldn’t make a new link', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function togglePrivate(next: boolean) {
+    if (!rider) return;
+    if (!next && requests && !(await ask('Make your profile public?', `Anyone can follow you and see your rides. The ${requests} waiting request${requests === 1 ? '' : 's'} will be accepted.`, 'Make public'))) return;
+    const before = rider;
+    setRider({ ...rider, is_private: next });
+    try {
+      await setPrivate(next);
+      load();
+    } catch (e) {
+      setRider(before);
+      notify('Couldn’t change privacy', e instanceof Error ? e.message : String(e));
+    }
+  }
+
   const color = profile?.color ?? C.accent;
-  const rider = { name: profile?.username ?? 'You', color };
+  const card = { name: profile?.username ?? 'You', color };
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView
-        contentContainerStyle={[st.page, { paddingBottom: barSpace + 16 }]}
+        contentContainerStyle={{ paddingBottom: barSpace + 16 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}
       >
-        {/* Header */}
-        <View style={st.header}>
-          <View style={[st.avatar, { backgroundColor: color }]}>
-            <Text style={st.avatarText}>{(profile?.username ?? '?').charAt(0).toUpperCase()}</Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-            {editing ? (
-              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  autoFocus
-                  autoCapitalize="none"
-                  maxLength={20}
-                  style={st.nameInput}
-                  accessibilityLabel="Rider name"
-                  onSubmitEditing={saveName}
-                />
-                <Pressable accessibilityRole="button" onPress={saveName} style={st.smallBtn}>
-                  <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Save</Text>
+        {rider && profile ? (
+          <RiderHeader
+            self
+            rider={{ ...rider, username: profile.username, color }}
+            busy={sharing}
+            onShare={share}
+            nameSlot={
+              editing ? (
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    autoFocus
+                    autoCapitalize="none"
+                    maxLength={20}
+                    style={st.nameInput}
+                    accessibilityLabel="Rider name"
+                    onSubmitEditing={saveName}
+                  />
+                  <Pressable accessibilityRole="button" onPress={saveName} style={st.smallBtn}>
+                    <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Save</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit rider name"
+                  onPress={() => {
+                    setName(profile.username);
+                    setEditing(true);
+                  }}
+                  style={{ alignItems: 'center' }}
+                >
+                  <Display style={{ fontSize: 26 }} numberOfLines={1}>
+                    {profile.username}
+                  </Display>
+                  <Muted>{rider.is_private ? 'Private profile' : 'Public profile'}, tap your name to change it</Muted>
                 </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit rider name"
-                onPress={() => {
-                  setName(profile?.username ?? '');
-                  setEditing(true);
-                }}
-              >
-                <Display style={{ fontSize: 26 }} numberOfLines={1}>
-                  {profile?.username ?? '…'}
-                </Display>
-                <Muted style={{ fontSize: 13 }}>Tap to change your name</Muted>
-              </Pressable>
-            )}
-          </View>
-        </View>
+              )
+            }
+          />
+        ) : (
+          <View style={{ height: 300 }} />
+        )}
 
-        {clubs.length ? (
-          <View style={st.badges}>
-            {clubs.map((c) => (
-              <Pressable
-                key={c.id}
-                accessibilityRole="link"
-                accessibilityLabel={`Open ${c.name}`}
-                onPress={() => router.push({ pathname: '/club/[id]', params: { id: c.id } })}
-                style={st.badge}
-              >
-                <Text style={st.badgeText} numberOfLines={1}>
-                  {c.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={st.page}>
+        {requests ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/follows', params: { user: me ?? '', tab: 'requests' } })}
+            style={st.requests}
+          >
+            <Body style={{ fontFamily: F.bodySemi, flex: 1 }}>
+              {requests} follow request{requests === 1 ? '' : 's'}
+            </Body>
+            <Muted style={{ color: C.textSoft }}>Review</Muted>
+          </Pressable>
         ) : null}
 
         <SportSwitch />
@@ -201,7 +248,7 @@ export default function YouScreen() {
               </View>
             ) : null}
             {rides.map((r) => (
-              <ActivityCard key={r.id} ride={r} rider={rider} trail={trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
+              <ActivityCard key={r.id} ride={r} rider={card} trail={trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
             ))}
           </View>
         ) : null}
@@ -236,12 +283,50 @@ export default function YouScreen() {
               </View>
             </View>
 
+            <View style={st.setting}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Body style={{ fontFamily: F.bodySemi }}>Private profile</Body>
+                <Muted style={{ color: C.textSoft }}>
+                  {rider?.is_private
+                    ? 'You approve each follower. Only they see your rides.'
+                    : 'Anyone can follow you and see your rides.'}
+                </Muted>
+              </View>
+              <Switch
+                accessibilityLabel="Private profile"
+                value={rider?.is_private ?? true}
+                onValueChange={togglePrivate}
+                trackColor={{ true: C.accent, false: C.border }}
+                thumbColor={C.text}
+              />
+            </View>
+            <Muted style={{ marginTop: -10 }}>Either way, the first and last 200 m of each ride are hidden.</Muted>
+
+            <View style={st.setting}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Body style={{ fontFamily: F.bodySemi }}>Your follow link</Body>
+                <Muted style={{ color: C.textSoft }} numberOfLines={1}>
+                  {code ? inviteUrl(code) : 'Anyone who opens it follows you.'}
+                </Muted>
+              </View>
+              {code ? (
+                <Pressable accessibilityRole="button" onPress={newLink} style={st.smallBtnQuiet}>
+                  <Text style={{ fontFamily: F.bodyBold, color: C.text }}>New link</Text>
+                </Pressable>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={share} style={st.smallBtn}>
+                  <Text style={{ fontFamily: F.bodyBold, color: C.actionInk }}>Share</Text>
+                </Pressable>
+              )}
+            </View>
+
             <InstallCard />
             {DEMO ? null : <Button label="Sign out" variant="secondary" onPress={signOutOrReset} />}
           </View>
         ) : null}
+        </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -314,7 +399,7 @@ const st = StyleSheet.create({
   avatar: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: F.display, fontSize: 30, color: C.accentInk },
   nameInput: {
-    flex: 1,
+    width: 220,
     minWidth: 0,
     height: 44,
     borderRadius: 12,
@@ -327,9 +412,9 @@ const st = StyleSheet.create({
     fontSize: 17,
   },
   smallBtn: { height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, justifyContent: 'center' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  badge: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, justifyContent: 'center', maxWidth: '100%' },
-  badgeText: { fontFamily: F.bodySemi, fontSize: 13, color: C.text },
+  requests: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  setting: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
+  smallBtnQuiet: { height: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: '#3A414D', justifyContent: 'center' },
   totals: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },

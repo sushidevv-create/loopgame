@@ -10,7 +10,7 @@ import { HexLayer } from './HexLayer';
 
 export type { GameMapHandle } from './GameMap.types';
 
-export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserPan, trail, closeLine, trailStart, preview, flash }: GameMapProps) {
+export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserPan, trail, trailColor, closeLine, trailStart, preview, flash }: GameMapProps) {
 
   const map = useRef<MapView>(null);
 
@@ -37,7 +37,7 @@ export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserP
     >
       <HexLayer hexes={hexes} me={me} />
       {trail && trail.length > 1 ? (
-        <Polyline coordinates={trail} strokeColor={C.accent} strokeWidth={5} lineCap="round" lineJoin="round" />
+        <Polyline coordinates={trail} strokeColor={trailColor ?? C.accent} strokeWidth={5} lineCap="round" lineJoin="round" />
       ) : null}
       {closeLine ? <Polyline coordinates={closeLine} strokeColor={C.accent} strokeWidth={2.5} lineDashPattern={[6, 6]} /> : null}
       {/* Live preview: what closing the loop now would capture. */}

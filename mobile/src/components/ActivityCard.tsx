@@ -24,6 +24,8 @@ type Props = {
   /** Who this ride took hexagons from. */
   stolen?: { username: string; count: number }[];
   onPress?: () => void;
+  /** Tapping the avatar or name opens the rider's profile. */
+  onPressRider?: () => void;
 };
 
 /** "Took 12 hexes from mila_rides and 3 from tom" */
@@ -34,12 +36,18 @@ export function stolenLine(stolen: { username: string; count: number }[] | undef
   return `Took ${first.count} hex${first.count === 1 ? '' : 'es'} from ${first.username}${tail.length ? `, ${tail.join(', ')}` : ''}`;
 }
 
-export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
+export function ActivityCard({ ride, rider, trail, stolen, onPress, onPressRider }: Props) {
   const title = activityTitle(ride);
   const steals = stolenLine(stolen);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`} onPress={onPress} style={st.card}>
-      <View style={st.who}>
+      <Pressable
+        accessibilityRole={onPressRider ? 'link' : undefined}
+        accessibilityLabel={onPressRider ? `Open ${rider.name}’s profile` : undefined}
+        onPress={onPressRider}
+        disabled={!onPressRider}
+        style={st.who}
+      >
         <View style={[st.avatar, { backgroundColor: rider.color }]}>
           <Text style={st.avatarText}>{rider.name.charAt(0).toUpperCase()}</Text>
         </View>
@@ -55,7 +63,7 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
             </Muted>
           </View>
         </View>
-      </View>
+      </Pressable>
 
       <Display style={{ fontSize: 20 }} numberOfLines={1}>
         {title}

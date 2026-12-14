@@ -46,11 +46,11 @@ errors = []
 
 
 class Backend:
-    def __init__(self, onboarded=True, my_hexes=60, clubs=None):
+    def __init__(self, onboarded=True, my_hexes=60):
         self.profile = {"id": ME, "username": "you_rider" if onboarded else "rider_111111",
                         "color": "#C6F432", "onboarded": onboarded}
         self.my_hexes = my_hexes
-        self.clubs = clubs if clubs is not None else []
+        self.follows = []  # riders you followed in this run
         self.points_calls = 0
         self.calls = []
 
@@ -72,17 +72,15 @@ class Backend:
             return [{"rank": rank if self.my_hexes else None, "hexes": self.my_hexes, "riders": 4}]
         if name == "get_today_leaderboard":
             return self.today_rows()
-        if name in ("get_club_today",):
+        if name in ("get_following_today",):
             return [{k: r[k] for k in ("rank", "user_id", "username", "color", "hexes", "riders")} for r in self.today_rows()]
-        if name in ("get_season_leaderboard", "get_club_season"):
+        if name in ("get_season_leaderboard", "get_following_season"):
             data = [(ME, 1240, 14), ("22222222-2222-4222-8222-222222222222", 1185, 13),
                     ("33333333-3333-4333-8333-333333333333", 990, 12), ("44444444-4444-4444-8444-444444444444", 640, 9)]
             return [{"rank": i + 1, "user_id": u, "username": RIDERS[u]["username"], "color": RIDERS[u]["color"],
                      "points": p, "days_in_top10": d} for i, (u, p, d) in enumerate(data)]
         if name == "get_my_stats":
             return [{"season_points": 1240, "season_rank": 1, "season_distance_m": 642000, "season_hexes": 3918}]
-        if name == "get_my_clubs":
-            return self.clubs
         if name in ("get_feed", "get_activity"):
             lat, lng = CENTER["latitude"], CENTER["longitude"]
             loop = [[round(lat + 0.004 * __import__("math").sin(i / 12 * 6.283), 5), round(lng + 0.007 * (1 - __import__("math").cos(i / 12 * 6.283)), 5)] for i in range(13)]
@@ -98,19 +96,34 @@ class Backend:
             if name == "get_activity":
                 return [next((i for i in items if i["id"] == body.get("p_ride")), dict(items[0], id=body.get("p_ride")))]
             return items
-        if name == "list_public_clubs":
-            return [{"id": "club-9", "name": "Canal Runners", "members": 8, "requested": False}]
-        if name == "club_preview":
-            return [{"name": "Sunday Riders", "members": 12}]
-        if name == "join_club":
-            c = {"id": "club-1", "name": "Sunday Riders", "code": body.get("p_code", "abc"), "role": "member", "members": 13}
-            if not self.clubs:
-                self.clubs.append(c)
-            return [{"id": c["id"], "name": c["name"]}]
-        if name == "create_club":
-            c = {"id": "club-2", "name": body["p_name"], "code": "k7m2qx9p", "role": "owner", "members": 1}
-            self.clubs.append(c)
-            return [{"id": c["id"], "name": c["name"], "code": c["code"]}]
+        mate = "22222222-2222-4222-8222-222222222222"
+        if name == "get_rider":
+            uid = body.get("p_user")
+            if uid == ME:
+                return [{"id": ME, "username": self.profile["username"], "color": "#C6F432", "is_private": True, "followers": 3, "following": 2,
+                         "activities": 1, "my_status": "self", "their_status": "self", "can_see": True}]
+            r = RIDERS.get(uid, RIDERS[mate])
+            return [{"id": uid, "username": r["username"], "color": r["color"], "is_private": True, "followers": 12, "following": 8,
+                     "activities": 1, "my_status": "accepted", "their_status": "accepted", "can_see": True}]
+        if name == "get_rider_activities":
+            return [i for i in self.rpc("get_feed", {}) if i["user_id"] == body.get("p_user")]
+        if name == "get_follow_requests":
+            return [{"id": "44444444-4444-4444-8444-444444444444", "username": RIDERS["44444444-4444-4444-8444-444444444444"]["username"],
+                     "color": RIDERS["44444444-4444-4444-8444-444444444444"]["color"], "created_at": "2026-12-14T07:00:00Z"}]
+        if name == "search_riders":
+            q = (body.get("p_search") or "").lower()
+            return [{"id": u, "username": r["username"], "color": r["color"], "is_private": False, "my_status": "none"}
+                    for u, r in RIDERS.items() if u != ME and q in r["username"].lower()]
+        if name == "follow_user":
+            self.follows.append(body.get("p_user"))
+            return "accepted"
+        if name == "follow_preview":
+            return [{"username": RIDERS[mate]["username"], "color": RIDERS[mate]["color"], "followers": 12}]
+        if name == "follow_by_code":
+            self.follows.append(mate)
+            return [{"id": mate, "username": RIDERS[mate]["username"]}]
+        if name == "get_my_follow_code":
+            return "k7m2qx9p"
         return []
 
     def handle(self, route):
@@ -258,7 +271,7 @@ def main():
             ctx, page, name = new_page(browser, b, signed_in=False)
             name[0] = "invite"
             page.goto(BASE + "/join/k7m2qx9p")
-            shot(page, "03-invite-welcome", "invited to join", settle=2)
+            shot(page, "03-invite-welcome", "Invited by", settle=2)
             print("  url after invite:", page.url)
             ctx.close()
 
@@ -268,7 +281,7 @@ def main():
             name[0] = "onboarding"
             page.add_init_script("localStorage.setItem('loop.pendingInvite','k7m2qx9p')")
             page.goto(BASE + "/")
-            shot(page, "04-onb-name", "Welcome to Sunday Riders")
+            shot(page, "04-onb-name", "invited you")
             page.get_by_label("Rider name").fill("anna_rides")
             page.get_by_text("Orange", exact=False)  # noop
             page.get_by_text("Continue").click()
@@ -282,34 +295,44 @@ def main():
             page.get_by_text("Next").click()
             shot(page, "09-onb-location", "Allow location")
             page.get_by_role("button", name="Allow location").click()
-            shot(page, "10-after-onboarding", "Home", settle=3)
+            # The invite link followed its owner and opened their profile.
+            shot(page, "10-after-onboarding", "Follows you", settle=3)
+            page.get_by_role("button", name="Back").click()  # (reloading would re-add the test's invite)
+            page.get_by_role("tab", name="Home", exact=True).wait_for(timeout=20000)
             # Tab bar is for navigation only: four tabs, and Record is a separate button.
-            for t in ("Home", "Map", "Clubs", "You"):
+            for t in ("Home", "Map", "Leaderboard", "You"):
                 assert page.get_by_role("tab", name=t, exact=True).count() == 1, t
             assert page.get_by_role("tab", name="Record").count() == 0
             assert page.get_by_role("button", name="Record", exact=True).count() >= 1
-            print("  profile after onboarding:", b.profile, "clubs:", [c["name"] for c in b.clubs])
+            print("  profile after onboarding:", b.profile, "followed from link:", b.follows)
+            assert b.follows, "the invite link follows its owner"
             print("  url after onboarding:", page.url)
             ctx.close()
 
         if want("map"):
-            b = Backend(my_hexes=60, clubs=[{"id": "club-1", "name": "Sunday Riders", "code": "k7m2qx9p", "role": "owner", "members": 12}])
+            b = Backend(my_hexes=60)
             ctx, page, name = new_page(browser, b)
             name[0] = "map"
             page.goto(BASE + "/")
             shot(page, "10b-home-feed", "Took 7 hexes from", settle=3)
             page.goto(BASE + "/activity/ride-456")
-            shot(page, "10c-activity-clubmate", "first and last 200 m", settle=2)
+            shot(page, "10c-activity-followed", "first and last 200 m", settle=6)
+            page.goto(BASE + "/rider/22222222-2222-4222-8222-222222222222")
+            shot(page, "10d-rider-profile", "Follows you", settle=2)
+            page.goto(BASE + "/search")
+            page.get_by_label("Search riders").fill("lea")
+            page.get_by_role("button", name=re.compile(r"^Follow ")).first.click()
+            shot(page, "10e-search", "Following", settle=1)
             page.goto(BASE + "/map")
             shot(page, "11-map", "You hold", settle=5)
-            page.goto(BASE + "/clubs")
-            shot(page, "12-leaderboard-club", "Club ranking", settle=2)
+            page.goto(BASE + "/leaderboard")
+            shot(page, "12-leaderboard-following", "You and who you follow", settle=2)
             page.get_by_text("Season").click()
             shot(page, "13-leaderboard-season", "days in the top 10", settle=1.5)
-            page.get_by_role("tab", name="My clubs").click()
-            shot(page, "13b-my-clubs", "Invite riders", settle=2)
+            page.goto(BASE + "/follows?tab=requests")
+            shot(page, "13b-follow-requests", "Wants to follow you", settle=2)
             page.goto(BASE + "/profile")
-            shot(page, "14-profile", "Activities", settle=2)
+            shot(page, "14-profile", "1 follow request", settle=2)
             page.mouse.wheel(0, 600)
             shot(page, "15-profile-scrolled", None, settle=1)
             ctx.close()

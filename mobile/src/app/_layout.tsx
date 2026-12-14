@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Registers the background ride-location task at start-up (iPhone screen-off recording).
 import '../lib/location';
 import { Body, Button, Display } from '../components/ui';
-import { joinClub } from '../lib/api';
+import { followByCode } from '../lib/api';
 import { AuthProvider, signOutOrReset, useAuth } from '../lib/auth';
 import { DEMO } from '../lib/demo/flag';
 import { SportProvider } from '../lib/sport';
@@ -30,7 +30,7 @@ function NotConfigured() {
   );
 }
 
-/** Joins a club from an invite link opened before sign-in, once the rider is set up. */
+/** Follows the rider whose link was opened before sign-in, once the new rider is set up. */
 function usePendingInvite(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
@@ -39,11 +39,11 @@ function usePendingInvite(ready: boolean) {
       if (!code) return;
       await clearPendingInvite();
       try {
-        const club = await joinClub(code);
-        notify(`Welcome to ${club.name}`, 'You’re on the club leaderboard now. Ride a loop to get on the board.');
-        router.navigate('/clubs');
+        const who = await followByCode(code);
+        notify(`You follow ${who.username}`, 'Their rides show on Home, and you’re on the same Following board.');
+        router.push({ pathname: '/rider/[id]', params: { id: who.id } });
       } catch (e) {
-        notify('Couldn’t join the club', e instanceof Error ? e.message : String(e));
+        notify('Couldn’t follow from that link', e instanceof Error ? e.message : String(e));
       }
     })();
   }, [ready]);
@@ -79,6 +79,9 @@ function Root() {
       <Stack.Protected guard={signedIn && onboarded} redirectTo={signedIn ? 'onboarding' : 'welcome'}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="ride" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="rider/[id]" />
+        <Stack.Screen name="follows" />
+        <Stack.Screen name="search" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !onboarded} redirectTo={signedIn ? '(tabs)' : 'welcome'}>
         <Stack.Screen name="onboarding" />

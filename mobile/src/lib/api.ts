@@ -1,19 +1,19 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import type {
   CaptureEvent,
-  Club,
-  ClubMember,
   FeedbackContext,
   FeedItem,
   Hex,
   ImportResponse,
-  JoinRequest,
+  FollowRequest,
+  FollowStatus,
   LeaderRow,
   MyStats,
   MyToday,
   PointsResponse,
   Profile,
-  PublicClub,
+  Rider,
+  RiderRow,
   RideFile,
   RideRow,
   SeasonRow,
@@ -117,13 +117,13 @@ const toFeed = (r: FeedItem): FeedItem => ({
   stolen: Array.isArray(r.stolen) ? r.stolen : [],
 });
 
-/** Your rides and your club-mates' finished rides, newest first (last 30 days). */
+/** Your rides and finished rides of riders you follow, newest first (last 30 days). */
 export async function getFeed(limit = 30): Promise<FeedItem[]> {
   if (DEMO) return (await demo()).getFeed(limit);
   return ((unwrap(await supabase.rpc('get_feed', { p_limit: limit })) ?? []) as FeedItem[]).map(toFeed);
 }
 
-/** One activity, if it's yours or a club-mate's. */
+/** One activity, if you can see that rider's rides. */
 export async function getActivity(rideId: string): Promise<FeedItem | null> {
   if (DEMO) return (await demo()).getActivity(rideId);
   const rows = (unwrap(await supabase.rpc('get_activity', { p_ride: rideId })) ?? []) as FeedItem[];
@@ -131,103 +131,107 @@ export async function getActivity(rideId: string): Promise<FeedItem | null> {
 }
 
 // ---------------------------------------------------------------------------
-// Clubs
+// Followers
 // ---------------------------------------------------------------------------
 
-export async function getMyClubs(): Promise<Club[]> {
-  if (DEMO) return (await demo()).getMyClubs();
-  const rows = (unwrap(await supabase.rpc('get_my_clubs')) ?? []) as Club[];
-  return rows.map((c) => ({ ...c, members: num(c.members), requests: num(c.requests), is_public: !!c.is_public }));
+const toRider = (r: Rider): Rider => ({
+  ...r,
+  followers: num(r.followers),
+  following: num(r.following),
+  activities: num(r.activities),
+  is_private: !!r.is_private,
+  can_see: !!r.can_see,
+});
+
+export async function getRider(id: string): Promise<Rider | null> {
+  if (DEMO) return (await demo()).getRider(id);
+  const rows = (unwrap(await supabase.rpc('get_rider', { p_user: id })) ?? []) as Rider[];
+  return rows[0] ? toRider(rows[0]) : null;
 }
 
-export async function clubPreview(code: string): Promise<{ name: string; members: number } | null> {
-  if (DEMO) return (await demo()).clubPreview(code);
-  const rows = (unwrap(await supabase.rpc('club_preview', { p_code: code })) ?? []) as { name: string; members: number }[];
-  return rows[0] ? { name: rows[0].name, members: num(rows[0].members) } : null;
+/** A rider's activities (yours, a public rider's, or someone you follow). */
+export async function getRiderActivities(id: string): Promise<FeedItem[]> {
+  if (DEMO) return (await demo()).getRiderActivities(id);
+  return ((unwrap(await supabase.rpc('get_rider_activities', { p_user: id, p_limit: 30 })) ?? []) as FeedItem[]).map(toFeed);
 }
 
-export async function createClub(name: string): Promise<{ id: string; name: string; code: string }> {
-  if (DEMO) return (await demo()).createClub(name);
-  const { data, error } = await supabase.rpc('create_club', { p_name: name });
-  if (error) {
-    if (error.code === '23514') throw new Error('Club names are 3–40 characters.');
-    throw new Error(error.message);
-  }
-  return (data as { id: string; name: string; code: string }[])[0];
+export async function searchRiders(q: string): Promise<RiderRow[]> {
+  if (DEMO) return (await demo()).searchRiders(q);
+  if (q.trim().length < 2) return [];
+  return (unwrap(await supabase.rpc('search_riders', { p_search: q.trim() })) ?? []) as RiderRow[];
 }
 
-export async function joinClub(code: string): Promise<{ id: string; name: string }> {
-  if (DEMO) return (await demo()).joinClub(code);
-  const rows = unwrap(await supabase.rpc('join_club', { p_code: code })) as { id: string; name: string }[];
+export async function getFollows(id: string, kind: 'followers' | 'following'): Promise<RiderRow[]> {
+  if (DEMO) return (await demo()).getFollows(id, kind);
+  return (unwrap(await supabase.rpc('get_follows', { p_user: id, p_kind: kind })) ?? []) as RiderRow[];
+}
+
+export async function getFollowRequests(): Promise<FollowRequest[]> {
+  if (DEMO) return (await demo()).getFollowRequests();
+  return (unwrap(await supabase.rpc('get_follow_requests')) ?? []) as FollowRequest[];
+}
+
+/** Follow a rider. Private riders get a request ('pending'); public ones are followed straight away. */
+export async function followRider(id: string): Promise<FollowStatus> {
+  if (DEMO) return (await demo()).followRider(id);
+  return unwrap(await supabase.rpc('follow_user', { p_user: id })) as FollowStatus;
+}
+
+/** Unfollow, or cancel a request. */
+export async function unfollowRider(id: string) {
+  if (DEMO) return (await demo()).unfollowRider(id);
+  unwrap(await supabase.rpc('unfollow_user', { p_user: id }));
+}
+
+export async function answerFollowRequest(id: string, accept: boolean) {
+  if (DEMO) return (await demo()).answerFollowRequest(id, accept);
+  unwrap(await supabase.rpc('answer_follow_request', { p_user: id, p_accept: accept }));
+}
+
+export async function removeFollower(id: string) {
+  if (DEMO) return (await demo()).removeFollower(id);
+  unwrap(await supabase.rpc('remove_follower', { p_user: id }));
+}
+
+export async function setPrivate(isPrivate: boolean) {
+  if (DEMO) return (await demo()).setPrivate(isPrivate);
+  unwrap(await supabase.rpc('set_private', { p_private: isPrivate }));
+}
+
+/** Your "follow me" link code. */
+export async function getMyFollowCode(): Promise<string> {
+  if (DEMO) return (await demo()).getMyFollowCode();
+  return unwrap(await supabase.rpc('get_my_follow_code')) as string;
+}
+
+export async function resetFollowCode(): Promise<string> {
+  if (DEMO) return (await demo()).resetFollowCode();
+  return unwrap(await supabase.rpc('reset_follow_code')) as string;
+}
+
+/** Whose link this is (works signed out). */
+export async function followPreview(code: string): Promise<{ username: string; color: string; followers: number } | null> {
+  if (DEMO) return (await demo()).followPreview(code);
+  const rows = (unwrap(await supabase.rpc('follow_preview', { p_code: code })) ?? []) as { username: string; color: string; followers: number }[];
+  return rows[0] ? { ...rows[0], followers: num(rows[0].followers) } : null;
+}
+
+export async function followByCode(code: string): Promise<{ id: string; username: string }> {
+  if (DEMO) return (await demo()).followByCode(code);
+  const rows = unwrap(await supabase.rpc('follow_by_code', { p_code: code })) as { id: string; username: string }[];
   return rows[0];
 }
 
-export async function listPublicClubs(search?: string): Promise<PublicClub[]> {
-  if (DEMO) return (await demo()).listPublicClubs(search);
-  const rows = (unwrap(await supabase.rpc('list_public_clubs', { p_search: search?.trim() || null })) ?? []) as PublicClub[];
-  return rows.map((r) => ({ ...r, members: Number(r.members) }));
-}
-
-export async function requestJoinClub(clubId: string) {
-  if (DEMO) return (await demo()).requestJoinClub(clubId);
-  unwrap(await supabase.rpc('request_join_club', { p_club: clubId }));
-}
-
-export async function cancelJoinRequest(clubId: string) {
-  if (DEMO) return (await demo()).cancelJoinRequest(clubId);
-  unwrap(await supabase.rpc('cancel_join_request', { p_club: clubId }));
-}
-
-export async function getJoinRequests(clubId: string): Promise<JoinRequest[]> {
-  if (DEMO) return (await demo()).getJoinRequests(clubId);
-  return (unwrap(await supabase.rpc('get_join_requests', { p_club: clubId })) ?? []) as JoinRequest[];
-}
-
-export async function answerJoinRequest(clubId: string, userId: string, accept: boolean) {
-  if (DEMO) return (await demo()).answerJoinRequest(clubId, userId, accept);
-  unwrap(await supabase.rpc('answer_join_request', { p_club: clubId, p_user: userId, p_accept: accept }));
-}
-
-export async function getClubMembers(clubId: string): Promise<ClubMember[]> {
-  if (DEMO) return (await demo()).getClubMembers(clubId);
-  return (unwrap(await supabase.rpc('get_club_members', { p_club: clubId })) ?? []) as ClubMember[];
-}
-
-export async function setClubPublic(clubId: string, isPublic: boolean) {
-  if (DEMO) return (await demo()).setClubPublic(clubId, isPublic);
-  unwrap(await supabase.rpc('set_club_public', { p_club: clubId, p_public: isPublic }));
-}
-
-export async function renameClub(clubId: string, name: string) {
-  if (DEMO) return (await demo()).renameClub(clubId, name);
-  const { error } = await supabase.rpc('rename_club', { p_club: clubId, p_name: name });
-  if (error) throw new Error(error.code === '23514' ? 'Club names are 3–40 characters.' : error.message);
-}
-
-export async function resetClubCode(clubId: string): Promise<string> {
-  if (DEMO) return (await demo()).resetClubCode(clubId);
-  return unwrap(await supabase.rpc('reset_club_code', { p_club: clubId })) as string;
-}
-
-export async function removeClubMember(clubId: string, userId: string) {
-  if (DEMO) return (await demo()).removeClubMember(clubId, userId);
-  unwrap(await supabase.rpc('remove_club_member', { p_club: clubId, p_user: userId }));
-}
-
-export async function leaveClub(clubId: string) {
-  if (DEMO) return (await demo()).leaveClub(clubId);
-  unwrap(await supabase.rpc('leave_club', { p_club: clubId }));
-}
-
-export async function getClubToday(clubId: string, sport: Sport): Promise<LeaderRow[]> {
-  if (DEMO) return (await demo()).getClubToday(clubId, sport);
-  const rows = (unwrap(await supabase.rpc('get_club_today', { p_club: clubId, p_sport: sport })) ?? []) as LeaderRow[];
+/** Today's board for you and the riders you follow. */
+export async function getFollowingToday(sport: Sport): Promise<LeaderRow[]> {
+  if (DEMO) return (await demo()).getFollowingToday(sport);
+  const rows = (unwrap(await supabase.rpc('get_following_today', { p_sport: sport })) ?? []) as LeaderRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), hexes: num(r.hexes), points: 0, riders: num(r.riders) }));
 }
 
-export async function getClubSeason(clubId: string, sport: Sport): Promise<SeasonRow[]> {
-  if (DEMO) return (await demo()).getClubSeason(clubId, sport);
-  const rows = (unwrap(await supabase.rpc('get_club_season', { p_club: clubId, p_sport: sport })) ?? []) as SeasonRow[];
+export async function getFollowingSeason(sport: Sport): Promise<SeasonRow[]> {
+  if (DEMO) return (await demo()).getFollowingSeason(sport);
+  const rows = (unwrap(await supabase.rpc('get_following_season', { p_sport: sport })) ?? []) as SeasonRow[];
   return rows.map((r) => ({ ...r, rank: num(r.rank), points: num(r.points), days_in_top10: num(r.days_in_top10) }));
 }
 

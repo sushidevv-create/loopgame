@@ -1,10 +1,10 @@
-// Invite link: https://your-site/join/<code>
-// Signed-in riders join straight away; everyone else keeps the code and joins after sign-up.
+// Follow link: https://your-site/join/<code> (old club links lead to the club's creator).
+// Signed-in riders follow straight away; everyone else keeps the code and follows after sign-up.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Body, Button, Display } from '../../components/ui';
-import { joinClub } from '../../lib/api';
+import { followByCode } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { savePendingInvite } from '../../lib/invite';
 import { C } from '../../lib/theme';
@@ -19,8 +19,8 @@ export default function Join() {
     (async () => {
       if (session && profile?.onboarded) {
         try {
-          await joinClub(code);
-          router.replace('/clubs');
+          const who = await followByCode(code);
+          router.replace({ pathname: '/rider/[id]', params: { id: who.id } });
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));
         }
@@ -35,7 +35,7 @@ export default function Join() {
     <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
       {error ? (
         <>
-          <Display style={{ fontSize: 22 }}>Couldn’t join the club</Display>
+          <Display style={{ fontSize: 22 }}>That link didn’t work</Display>
           <Body style={{ color: C.textSoft }}>{error}</Body>
           <Button label="Go to the map" onPress={() => router.replace('/')} />
         </>

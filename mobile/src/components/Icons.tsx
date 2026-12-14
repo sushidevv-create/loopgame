@@ -113,3 +113,41 @@ export const UsersIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => 
     <Path d="M18 14.8c1.9.7 3.2 2.5 3.5 5.2" />
   </Svg>
 );
+
+export const SearchIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={11} cy={11} r={7} />
+    <Path d="m20 20-3.5-3.5" />
+  </Svg>
+);
+
+export const BackIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M19 12H5M11 18l-6-6 6-6" />
+  </Svg>
+);
+
+export const LockIcon = ({ size = 16, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4" />
+  </Svg>
+);
+
+export const UserPlusIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx={9} cy={8} r={4} />
+    <Path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" />
+  </Svg>
+);
+
+export const SpeedIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M12 14l4-4M3.5 17a9 9 0 1 1 17 0" />
+  </Svg>
+);
+
+export const HexIcon = ({ size = 14, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3z" />
+  </Svg>
+);

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
 import { BikeIcon, ClockIcon, LocateIcon, TrophyIcon } from '../components/Icons';
 import { Body, Button, Display } from '../components/ui';
-import { clubPreview, updateProfile } from '../lib/api';
+import { followPreview, updateProfile } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getPendingInvite } from '../lib/invite';
 import { requestPermission } from '../lib/location';
@@ -21,12 +21,12 @@ export default function Onboarding() {
   const [color, setColor] = useState(profile?.color ?? PALETTE[0].hex);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [club, setClub] = useState<string | null>(null);
+  const [inviter, setInviter] = useState<string | null>(null);
   const [locationNote, setLocationNote] = useState<string | null>(null);
 
   useEffect(() => {
     getPendingInvite().then(async (code) => {
-      if (code) setClub((await clubPreview(code).catch(() => null))?.name ?? null);
+      if (code) setInviter((await followPreview(code).catch(() => null))?.username ?? null);
     });
   }, []);
 
@@ -69,7 +69,7 @@ export default function Onboarding() {
     }
     try {
       await updateProfile(profile.id, { onboarded: true });
-      // Flipping this switches the app to the map (and joins a pending club invite).
+      // Flipping this switches the app to the map (and follows whoever's link brought you here).
       setProfile({ ...profile, username: name.trim() || profile.username, color, onboarded: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -88,7 +88,7 @@ export default function Onboarding() {
 
         {step === 'name' ? (
           <Section
-            title={club ? `Welcome to ${club}` : 'Welcome, rider'}
+            title={inviter ? `Welcome! ${inviter} invited you` : 'Welcome, rider'}
             text="Pick the name and colour other riders will see on the map and the leaderboard."
           >
             <TextInput

@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HexScene } from '../components/HexScene';
 import { Body, Button, Display, Muted } from '../components/ui';
-import { clubPreview } from '../lib/api';
+import { followPreview } from '../lib/api';
 import { signInWithGoogle, takeSignInError } from '../lib/auth';
 import { notify } from '../lib/dialog';
 import { getPendingInvite } from '../lib/invite';
@@ -14,7 +14,7 @@ import { C, F } from '../lib/theme';
 const GOOGLE = Platform.OS === 'web';
 
 export default function Welcome() {
-  const [invite, setInvite] = useState<{ name: string; members: number } | null>(null);
+  const [invite, setInvite] = useState<{ username: string; color: string; followers: number } | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function Welcome() {
       (async () => {
         const code = await getPendingInvite();
         if (!code) return setInvite(null);
-        setInvite(await clubPreview(code).catch(() => null));
+        setInvite(await followPreview(code).catch(() => null));
       })();
     }, []),
   );
@@ -61,24 +61,22 @@ export default function Welcome() {
 
         {invite ? (
           <View style={st.invite}>
-            <Muted style={{ color: '#C9D1B8' }}>You’re invited to join</Muted>
-            <Display style={{ fontSize: 22 }}>{invite.name}</Display>
-            <Muted style={{ color: '#C9D1B8' }}>
-              {invite.members} rider{invite.members === 1 ? '' : 's'} on its leaderboard
-            </Muted>
+            <Muted style={{ color: '#C9D1B8' }}>Invited by</Muted>
+            <Display style={{ fontSize: 22 }}>{invite.username}</Display>
+            <Muted style={{ color: '#C9D1B8' }}>You’ll follow them when you join, and race them on the Following board.</Muted>
           </View>
         ) : null}
 
         <View style={{ gap: 10 }}>
           {GOOGLE ? (
             <>
-              <Button label={invite ? `Join ${invite.name} with Google` : 'Continue with Google'} onPress={google} busy={googleBusy} />
+              <Button label={'Continue with Google'} onPress={google} busy={googleBusy} />
               <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={st.alt}>
                 <Text style={st.altText}>Use email instead</Text>
               </Pressable>
             </>
           ) : (
-            <Button label={invite ? `Join ${invite.name}` : 'Get started'} onPress={() => router.push('/login')} />
+            <Button label={'Get started'} onPress={() => router.push('/login')} />
           )}
           <Muted style={{ textAlign: 'center' }}>Free. Works in your phone’s browser, no app store needed.</Muted>
         </View>

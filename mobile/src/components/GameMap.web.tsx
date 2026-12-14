@@ -99,6 +99,7 @@ export function GameMap({
   onUserPan,
   user,
   trail,
+  trailColor,
   closeLine,
   trailStart,
   preview,
@@ -330,7 +331,8 @@ export function GameMap({
         ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: trail.map(lngLat) } }
         : empty,
     );
-  }, [ready, trail]);
+    if (ready) map.current?.setPaintProperty('trail', 'line-color', trailColor ?? C.accent);
+  }, [ready, trail, trailColor]);
 
   useEffect(() => {
     const src = ready ? (map.current?.getSource('close') as GeoJSONSource | undefined) : undefined;

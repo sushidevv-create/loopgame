@@ -32,9 +32,10 @@ File import is hidden for now (the server code stays; restoring the button is on
 - [ ] Browser-check scenario for GPX/TCX/FIT import with the fake backend.
 
 ## Usability & onboarding
-- [ ] After a ride: summary screen (distance, hexes, loops, hexes stolen) with a share button.
-- [ ] Club admin: owner can rename the club and reset the invite code **(review: migration)**.
-- [ ] Leaderboard: tap a rider to see their colour on the map.
+- [ ] After a ride: share button on the activity summary.
+- [x] Followers replace clubs: public/private profiles, follow requests, follow links, Following board.
+- [ ] Map: avatars of riders you follow pinned to the middle of their territory (not live positions), and tiles at the bottom.
+- [ ] Badges (hexagon achievements) on profiles.
 - [ ] Explain “why didn't my loop count?” (too small, too big, GPS) in the ride toast.
 
 ## UI polish
