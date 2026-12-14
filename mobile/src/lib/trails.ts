@@ -51,3 +51,7 @@ export async function loadTrails(rideIds: string[]): Promise<Record<string, LatL
   );
   return out;
 }
+
+/** A feed item's server preview ([[lat, lng], ...]) as map points. */
+export const previewTrail = (p: [number, number][] | null | undefined): LatLng[] | null =>
+  p && p.length > 1 ? p.map(([latitude, longitude]) => ({ latitude, longitude })) : null;

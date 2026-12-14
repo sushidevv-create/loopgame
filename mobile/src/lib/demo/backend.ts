@@ -9,6 +9,7 @@ import type {
   Club,
   ClubMember,
   FeedbackContext,
+  FeedItem,
   Hex,
   ImportResponse,
   JoinRequest,
@@ -75,6 +76,7 @@ type DemoClub = {
   requests?: { id: string; at: number }[];
 };
 type Rider = { id: string; username: string; color: string; sport?: Sport };
+type DemoActivity = Omit<FeedItem, 'username' | 'color'>;
 type PerSport<T> = Record<Sport, T>;
 
 type State = {
@@ -88,6 +90,8 @@ type State = {
   history: PerSport<Record<string, Record<string, number>>>;
   rides: DemoRide[];
   clubs: DemoClub[];
+  /** Computer riders' recent activities, for the Home feed. */
+  feed?: DemoActivity[];
   feedback: { message: string; context: FeedbackContext; at: string }[];
   lastTick: number;
 };
@@ -140,6 +144,14 @@ function save() {
 
 function changed() {
   save();
+  emitDemoChange();
+}
+
+/** Saves right away (no 0.4 s wait), for changes that must survive the app closing straight after. */
+async function saveNow() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (state) await AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
   emitDemoChange();
 }
 
@@ -322,8 +334,45 @@ function rivalMove(s: State): boolean {
   const mine = Object.values(s.hexes[sport]).filter((h) => h.owner === DEMO_ME);
   const centre = mine.length && Math.random() < 0.45 ? offset(pick(mine), a) : offset(s.anchor, roam);
   // Rivals play both ways: about half their rides close a loop, the rest are paths.
-  if (Math.random() < 0.5) take(s, sport, r.id, ringAround(centre, rand(a, b)));
-  else takePath(s, sport, r.id, pathFrom(centre, rand(a, b) * 6));
+  let pts: { lat: number; lng: number }[];
+  let gained: number;
+  let stolen: { username: string; count: number }[] = [];
+  let loop = false;
+  if (Math.random() < 0.5) {
+    const ring = ringAround(centre, rand(a, b));
+    const res = take(s, sport, r.id, ring);
+    gained = res.gained;
+    const fromMe = res.from.get(DEMO_ME);
+    if (fromMe) stolen = [{ username: s.me.username, count: fromMe }];
+    pts = [...ring, ring[0]];
+    loop = true;
+  } else {
+    const steps = pathFrom(centre, rand(a, b) * 6);
+    gained = takePath(s, sport, r.id, steps);
+    pts = [steps[0].a, ...steps.map((st) => st.b)];
+  }
+  // Their activity for the Home feed (the demo's riders have no home to hide, so no trimming).
+  let dist = 0;
+  for (let i = 1; i < pts.length; i++) dist += E.distM(pts[i - 1], pts[i]);
+  const now = Date.now();
+  const dur = (dist / (sport === 'bike' ? 6 : 2.5)) * 1000;
+  s.feed = [
+    {
+      id: rid(),
+      user_id: r.id,
+      sport,
+      status: 'finished' as const,
+      source: 'live' as const,
+      started_at: new Date(now - dur).toISOString(),
+      ended_at: new Date(now).toISOString(),
+      distance_m: dist,
+      hexes_captured: gained,
+      loops_closed: loop ? 1 : 0,
+      preview: pts.map((p) => [+p.lat.toFixed(5), +p.lng.toFixed(5)] as [number, number]),
+      stolen,
+    },
+    ...(s.feed ?? []),
+  ].slice(0, 40);
   return true;
 }
 
@@ -430,6 +479,40 @@ export async function updateProfile(_id: string, patch: Partial<Pick<Profile, 'u
 export async function getRecentRides(): Promise<RideRow[]> {
   const s = await load();
   return s.rides.slice(0, 10).map(({ trail: _t, banked: _b, lastT: _l, ...r }) => r);
+}
+
+/** Riders who share a club with you (computer riders included). */
+function clubMates(s: State) {
+  const ids = new Set<string>();
+  for (const c of s.clubs) if (c.members.some((m) => m.id === DEMO_ME)) for (const m of c.members) ids.add(m.id);
+  return ids;
+}
+
+function feedOf(s: State): FeedItem[] {
+  const mine: FeedItem[] = s.rides.map(({ trail, banked: _b, lastT: _l, ...r }) => ({
+    ...r,
+    user_id: DEMO_ME,
+    username: s.me.username,
+    color: s.me.color,
+    preview: trail.length > 1 ? trail.map((p) => [p.lat, p.lng] as [number, number]) : null,
+    stolen: [],
+  }));
+  const mates = clubMates(s);
+  const theirs: FeedItem[] = (s.feed ?? [])
+    .filter((a) => mates.has(a.user_id))
+    .flatMap((a) => {
+      const who = riderOf(s, a.user_id);
+      return who ? [{ ...a, username: who.username, color: who.color }] : [];
+    });
+  return [...mine, ...theirs].sort((a, b) => b.started_at.localeCompare(a.started_at));
+}
+
+export async function getFeed(limit = 30): Promise<FeedItem[]> {
+  return feedOf(await load()).slice(0, limit);
+}
+
+export async function getActivity(rideId: string): Promise<FeedItem | null> {
+  return feedOf(await load()).find((a) => a.id === rideId) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -728,7 +811,7 @@ export async function startRide(sport: Sport): Promise<{ rideId: string }> {
   };
   s.rides.unshift(ride);
   s.rides = s.rides.slice(0, 30);
-  changed();
+  await saveNow();
   return { rideId: ride.id };
 }
 
@@ -775,7 +858,7 @@ export async function finishRide(rideId: string): Promise<RideRow> {
   const ride = s.rides.find((r) => r.id === rideId);
   if (!ride) throw new Error('Ride not found');
   if (ride.status === 'active') Object.assign(ride, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
-  changed();
+  await saveNow();
   return publicRide(ride);
 }
 

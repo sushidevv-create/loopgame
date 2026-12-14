@@ -52,6 +52,17 @@ export type RideRow = {
   sport: Sport;
 };
 
+/** A ride as a feed card: yours, or a club-mate's (finished, with a privacy-trimmed trail). */
+export type FeedItem = RideRow & {
+  user_id: string;
+  username: string;
+  color: string;
+  /** Simplified trail [[lat, lng], ...] with the first and last 200 m removed; null if too short. */
+  preview: [number, number][] | null;
+  /** Who this ride took hexagons from. */
+  stolen: { username: string; count: number }[];
+};
+
 export type CaptureEvent =
   | { type: 'captured'; hexes: number; stolen: { username: string; count: number }[] }
   | { type: 'too_big'; areaKm2: number }

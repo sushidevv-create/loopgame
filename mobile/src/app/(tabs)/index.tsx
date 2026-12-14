@@ -5,16 +5,15 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActivityCard } from '../../components/ActivityCard';
 import { Body, Button, Display, Muted } from '../../components/ui';
-import { getRecentRides, type RideRow } from '../../lib/api';
-import { useAuth, useUserId } from '../../lib/auth';
+import { getFeed, type FeedItem } from '../../lib/api';
+import { useUserId } from '../../lib/auth';
 import { C } from '../../lib/theme';
-import { loadTrails } from '../../lib/trails';
+import { loadTrails, previewTrail } from '../../lib/trails';
 import type { LatLng } from '../../lib/types';
 
 export default function HomeScreen() {
   const me = useUserId();
-  const { profile } = useAuth();
-  const [rides, setRides] = useState<RideRow[] | null>(null);
+  const [rides, setRides] = useState<FeedItem[] | null>(null);
   const [trails, setTrails] = useState<Record<string, LatLng[]>>({});
   const [loading, setLoading] = useState(false);
 
@@ -22,9 +21,10 @@ export default function HomeScreen() {
     if (!me) return;
     setLoading(true);
     try {
-      const r = await getRecentRides(me);
+      const r = await getFeed();
       setRides(r);
-      setTrails(await loadTrails(r.map((x) => x.id)));
+      // Your own rides use the full trail kept on this phone; club-mates' use the trimmed preview.
+      setTrails(await loadTrails(r.filter((x) => x.user_id === me).map((x) => x.id)));
     } catch {
       setRides((r) => r ?? []);
     } finally {
@@ -37,8 +37,6 @@ export default function HomeScreen() {
       load();
     }, [load]),
   );
-
-  const rider = { name: profile?.username ?? 'You', color: profile?.color ?? C.accent };
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
@@ -57,9 +55,18 @@ export default function HomeScreen() {
           </View>
         ) : null}
         {rides?.map((r) => (
-          <ActivityCard key={r.id} ride={r} rider={rider} trail={trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
+          <ActivityCard
+            key={r.id}
+            ride={r}
+            rider={{ name: r.user_id === me ? 'You' : r.username, color: r.color }}
+            trail={trails[r.id] ?? previewTrail(r.preview)}
+            stolen={r.stolen}
+            onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })}
+          />
         ))}
-        {rides?.length ? <Muted style={{ textAlign: 'center' }}>Your last {rides.length} activities</Muted> : null}
+        {rides?.length ? (
+          <Muted style={{ textAlign: 'center' }}>You and your club-mates, last 30 days. Shared maps leave out the first and last 200 m.</Muted>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

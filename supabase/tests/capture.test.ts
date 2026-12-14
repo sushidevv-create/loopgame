@@ -310,3 +310,30 @@ test("path and loop: closing a loop still captures everything inside", () => {
   const centre = at(300, 300);
   assert.ok(!path.has(latLngToCell(centre.lat, centre.lng, 10)) && loop.has(latLngToCell(centre.lat, centre.lng, 10)));
 });
+
+// ---- feed preview ---------------------------------------------------------
+
+test("feed preview: cuts 200 m off both ends, so the start and finish aren't shared", async () => {
+  const { trailPreview, PRIVACY_TRIM_M } = await import("../functions/_shared/feed.ts");
+  const pts = ride([[0, 0], [1500, 0]]).map(({ lat, lng }) => ({ lat, lng }));
+  const prev = trailPreview(pts)!;
+  assert.ok(prev && prev.length >= 2 && prev.length <= 201);
+  const start = at(0, 0), end = at(1500, 0);
+  const d = (a: { lat: number; lng: number }, p: [number, number]) => {
+    const dx = (p[1] - a.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180), dy = (p[0] - a.lat) * 110540;
+    return Math.hypot(dx, dy);
+  };
+  assert.ok(Math.min(...prev.map((p) => d(start, p))) >= PRIVACY_TRIM_M - 5, "nothing near the start");
+  assert.ok(Math.min(...prev.map((p) => d(end, p))) >= PRIVACY_TRIM_M - 5, "nothing near the finish");
+  // Too short to share anything once trimmed.
+  assert.equal(trailPreview(ride([[0, 0], [400, 0]]).map(({ lat, lng }) => ({ lat, lng }))), null);
+});
+
+test("feed steals: adds up across batches and keeps the top 5", async () => {
+  const { mergeStolen } = await import("../functions/_shared/feed.ts");
+  const a = mergeStolen([{ username: "mila", count: 2 }], [{ type: "captured", stolen: [{ username: "mila", count: 3 }, { username: "tom", count: 1 }] }]);
+  assert.deepEqual(a, [{ username: "mila", count: 5 }, { username: "tom", count: 1 }]);
+  const many = mergeStolen([], [{ type: "captured", stolen: "abcdefg".split("").map((u, i) => ({ username: u, count: i + 1 })) }]);
+  assert.equal(many.length, 5);
+  assert.equal(many[0].username, "g");
+});

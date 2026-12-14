@@ -83,6 +83,21 @@ class Backend:
             return [{"season_points": 1240, "season_rank": 1, "season_distance_m": 642000, "season_hexes": 3918}]
         if name == "get_my_clubs":
             return self.clubs
+        if name in ("get_feed", "get_activity"):
+            lat, lng = CENTER["latitude"], CENTER["longitude"]
+            loop = [[round(lat + 0.004 * __import__("math").sin(i / 12 * 6.283), 5), round(lng + 0.007 * (1 - __import__("math").cos(i / 12 * 6.283)), 5)] for i in range(13)]
+            mate = "22222222-2222-4222-8222-222222222222"
+            items = [
+                {"id": "ride-123", "user_id": ME, "username": RIDERS[ME]["username"], "color": RIDERS[ME]["color"], "sport": "bike",
+                 "started_at": "2026-12-14T07:10:00Z", "ended_at": "2026-12-14T07:52:00Z", "distance_m": 12400, "hexes_captured": 61,
+                 "loops_closed": 2, "status": "finished", "source": "live", "preview": loop, "stolen": [{"username": RIDERS[mate]["username"], "count": 7}]},
+                {"id": "ride-456", "user_id": mate, "username": RIDERS[mate]["username"], "color": RIDERS[mate]["color"], "sport": "foot",
+                 "started_at": "2026-12-14T06:30:00Z", "ended_at": "2026-12-14T07:05:00Z", "distance_m": 5100, "hexes_captured": 140,
+                 "loops_closed": 1, "status": "finished", "source": "live", "preview": loop[:9], "stolen": []},
+            ]
+            if name == "get_activity":
+                return [next((i for i in items if i["id"] == body.get("p_ride")), dict(items[0], id=body.get("p_ride")))]
+            return items
         if name == "list_public_clubs":
             return [{"id": "club-9", "name": "Canal Runners", "members": 8, "requested": False}]
         if name == "club_preview":
@@ -276,6 +291,10 @@ def main():
             b = Backend(my_hexes=60, clubs=[{"id": "club-1", "name": "Sunday Riders", "code": "k7m2qx9p", "role": "owner", "members": 12}])
             ctx, page, name = new_page(browser, b)
             name[0] = "map"
+            page.goto(BASE + "/")
+            shot(page, "10b-home-feed", "Took 7 hexes from", settle=3)
+            page.goto(BASE + "/activity/ride-456")
+            shot(page, "10c-activity-clubmate", "first and last 200 m", settle=2)
             page.goto(BASE + "/map")
             shot(page, "11-map", "You hold", settle=5)
             page.goto(BASE + "/clubs")
@@ -328,6 +347,7 @@ def main():
             print("  location.href:", page.evaluate("location.href"), "history.length:", page.evaluate("history.length"))
             print("  url after finish:", page.url, "| actions:", [c[1] for c in b.calls if c[0] == "ACTION"])
             assert "/activity/" in page.url, "Finish opens the activity page"
+            page.get_by_text("Loops closed").wait_for(timeout=15000)
             page.screenshot(path=os.path.join(SHOTS, "19-after-finish.png"))
             ctx.close()
 

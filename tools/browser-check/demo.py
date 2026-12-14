@@ -131,7 +131,7 @@ def main():
         page.get_by_role("button", name="Keep going").click()
         time.sleep(25)
         shot(page, "demo-4-riding", settle=0.5)
-        hexes = page.get_by_text(re.compile(r"\+\d+ hexes")).first.inner_text()
+        hexes = page.get_by_text(re.compile(r"^\+\d+$")).first.inner_text()
         print("ride so far:", hexes)
         page.get_by_role("button", name="Finish ride").click()
         # Finishing opens the activity page: title, stats and the trail map.
@@ -212,6 +212,19 @@ def main():
         shot(page, "demo-9-club-board")
 
         # 6. Reload: progress is kept.
+        # 5c. Home feed now includes club-mates' (computer riders') activities.
+        titles = re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) (walk|ride)$")
+        cards = 0
+        for _ in range(10):
+            page.goto(BASE + "/")
+            page.get_by_text(titles).first.wait_for(timeout=20000)
+            cards = page.get_by_text(titles).count()
+            if cards > 2:
+                break
+            time.sleep(10)
+        print("home feed cards (yours + club-mates):", cards)
+        assert cards > 2, "club-mates' activities show on Home"
+        shot(page, "demo-5f-home-clubmates", settle=2)
         page.goto(BASE + "/map")
         page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
         time.sleep(6)

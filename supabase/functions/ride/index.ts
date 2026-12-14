@@ -9,6 +9,7 @@
 // POST { action: "feedback", message, context }    → stores rider feedback, files a GitHub issue if configured
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { mergeStolen, trailPreview, type Stolen } from "../_shared/feed.ts";
 import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, isSport, pathTakes, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
 import { readTrackWithSport, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
 
@@ -47,6 +48,7 @@ type Ride = {
   last_point_t: number | null;
   trail_from_seq: number | null;
   flagged: boolean;
+  stolen: { username: string; count: number }[] | null;
 };
 
 const json = (body: unknown, status = 200) =>
@@ -264,6 +266,7 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
     loops_closed: ride.loops_closed + captured,
     last_point_t: points.length ? points[points.length - 1].t : ride.last_point_t,
     trail_from_seq: start ? start.seq : ride.trail_from_seq,
+    stolen: mergeStolen(ride.stolen as Stolen[] | null, events),
     ...(mocked && !ride.flagged ? { flagged: true, flag_reason: "mock location" } : {}),
   };
   const { error } = await db.from("rides").update(update).eq("id", ride.id);
@@ -281,12 +284,29 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
   };
 }
 
+/** The privacy-trimmed trail club-mates see on feed cards, from this ride's stored points. */
+async function ridePreview(db: Db, rideId: string) {
+  const pts: { lat: number; lng: number }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("ride_points")
+      .select("lat, lng")
+      .eq("ride_id", rideId)
+      .order("seq")
+      .range(from, from + 999);
+    if (error) throw error;
+    pts.push(...(data ?? []));
+    if (!data || data.length < 1000 || pts.length >= 20000) break;
+  }
+  return trailPreview(pts);
+}
+
 async function finishRide(db: Db, userId: string, body: { rideId?: unknown }) {
   const ride = await loadRide(db, userId, body.rideId);
   if (ride.status === "active") {
     const { error } = await db
       .from("rides")
-      .update({ status: "finished", ended_at: new Date().toISOString() })
+      .update({ status: "finished", ended_at: new Date().toISOString(), preview: await ridePreview(db, ride.id) })
       .eq("id", ride.id);
     if (error) throw error;
   }
@@ -366,7 +386,14 @@ async function importRide(db: Db, userId: string, body: { gpx?: unknown; file?: 
   const distance = analysis.bankedDistanceM + analysis.openDistanceM;
   await db
     .from("rides")
-    .update({ distance_m: distance, banked_distance_m: distance, hexes_captured: newHexes, loops_closed: captured })
+    .update({
+      distance_m: distance,
+      banked_distance_m: distance,
+      hexes_captured: newHexes,
+      loops_closed: captured,
+      preview: trailPreview(points),
+      stolen: mergeStolen([], events),
+    })
     .eq("id", ride.id);
 
   return { rideId: ride.id, sport, distanceM: Math.round(distance), hexesCaptured: newHexes, loopsClosed: captured, events };

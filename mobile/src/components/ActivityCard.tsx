@@ -17,10 +17,26 @@ export function activityTitle(r: Pick<RideRow, 'started_at' | 'sport'>) {
 
 export const rideMs = (r: RideRow) => (r.ended_at ? new Date(r.ended_at).getTime() - new Date(r.started_at).getTime() : 0);
 
-type Props = { ride: RideRow; rider: { name: string; color: string }; trail?: LatLng[] | null; onPress?: () => void };
+type Props = {
+  ride: RideRow;
+  rider: { name: string; color: string };
+  trail?: LatLng[] | null;
+  /** Who this ride took hexagons from. */
+  stolen?: { username: string; count: number }[];
+  onPress?: () => void;
+};
 
-export function ActivityCard({ ride, rider, trail, onPress }: Props) {
+/** "Took 12 hexes from mila_rides and 3 from tom" */
+export function stolenLine(stolen: { username: string; count: number }[] | undefined) {
+  if (!stolen?.length) return null;
+  const [first, ...rest] = stolen;
+  const tail = rest.slice(0, 2).map((x) => `${x.count} from ${x.username}`);
+  return `Took ${first.count} hex${first.count === 1 ? '' : 'es'} from ${first.username}${tail.length ? `, ${tail.join(', ')}` : ''}`;
+}
+
+export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
   const title = activityTitle(ride);
+  const steals = stolenLine(stolen);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`} onPress={onPress} style={st.card}>
       <View style={st.who}>
@@ -51,7 +67,8 @@ export function ActivityCard({ ride, rider, trail, onPress }: Props) {
         <Stat label="Hexes" value={`+${ride.hexes_captured}`} accent />
       </View>
 
-      {trail ? <TrailThumb points={trail} /> : null}
+      {trail ? <TrailThumb points={trail} color={rider.color} /> : null}
+      {steals ? <Body style={{ fontSize: 14, color: C.textSoft }}>{steals}</Body> : null}
     </Pressable>
   );
 }

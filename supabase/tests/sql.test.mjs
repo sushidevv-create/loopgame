@@ -216,3 +216,41 @@ test("clubs: public listing, join requests and owner controls", async () => {
   await denied(as(db, "anon", "", "select * from list_public_clubs()"));
   await denied(as(db, "anon", "", `select request_join_club('${club.id}')`));
 });
+
+test("feed: club-mates see each other's finished rides; strangers and visitors see nothing", async () => {
+  const db = await setup();
+  const C = "33333333-3333-3333-3333-333333333333";
+  await db.exec(`insert into auth.users values ('${C}');`);
+  const club = (await as(db, "authenticated", A, "select * from create_club('Feed Club')"))[0];
+  await as(db, "authenticated", B, `select * from join_club('${club.code}')`);
+  // A: one finished ride with a preview, one still recording, one flagged.
+  await db.exec(`
+    insert into rides (id, user_id, status, sport, distance_m, hexes_captured, preview, stolen, ended_at) values
+      ('aaaaaaaa-0000-0000-0000-000000000001', '${A}', 'finished', 'bike', 3200, 31, '[[52.37,4.90],[52.38,4.91]]', '[{"username":"x","count":2}]', now()),
+      ('aaaaaaaa-0000-0000-0000-000000000002', '${A}', 'active',   'bike', 500, 3, null, '[]', null);
+    insert into rides (id, user_id, status, sport, distance_m, flagged, ended_at) values
+      ('aaaaaaaa-0000-0000-0000-000000000003', '${A}', 'finished', 'foot', 900, true, now());
+  `);
+
+  const feed = (uid) => as(db, "authenticated", uid, "select * from get_feed()");
+  // A sees all three of their own rides.
+  assert.equal((await feed(A)).length, 3);
+  // B (same club) sees only the finished, unflagged one, with its preview and steals.
+  const seen = await feed(B);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].username.length > 0, true);
+  assert.deepEqual(seen[0].preview, [[52.37, 4.9], [52.38, 4.91]]);
+  assert.equal(seen[0].stolen[0].count, 2);
+  assert.equal((await as(db, "authenticated", B, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000001')")).length, 1);
+  assert.equal((await as(db, "authenticated", B, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000002')")).length, 0, "not while recording");
+  // C shares no club: nothing.
+  assert.equal((await feed(C)).length, 0);
+  assert.equal((await as(db, "authenticated", C, "select * from get_activity('aaaaaaaa-0000-0000-0000-000000000001')")).length, 0);
+  // Direct reads of someone else's rides are still blocked; visitors get nothing.
+  assert.equal((await as(db, "authenticated", B, `select * from rides where user_id = '${A}'`)).length, 0);
+  await denied(as(db, "anon", "", "select * from get_feed()"));
+  await denied(as(db, "authenticated", B, "select can_see_ride('" + A + "')"));
+  // Leaving the club hides A's rides again.
+  await as(db, "authenticated", B, `select leave_club('${club.id}')`);
+  assert.equal((await feed(B)).length, 0);
+});

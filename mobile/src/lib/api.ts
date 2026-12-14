@@ -4,6 +4,7 @@ import type {
   Club,
   ClubMember,
   FeedbackContext,
+  FeedItem,
   Hex,
   ImportResponse,
   JoinRequest,
@@ -105,6 +106,28 @@ export async function getRecentRides(userId: string): Promise<RideRow[]> {
     .limit(10);
   if (error) throw new Error(error.message);
   return (data ?? []) as RideRow[];
+}
+
+const toFeed = (r: FeedItem): FeedItem => ({
+  ...r,
+  distance_m: Number(r.distance_m),
+  hexes_captured: Number(r.hexes_captured),
+  loops_closed: Number(r.loops_closed),
+  preview: Array.isArray(r.preview) ? r.preview : null,
+  stolen: Array.isArray(r.stolen) ? r.stolen : [],
+});
+
+/** Your rides and your club-mates' finished rides, newest first (last 30 days). */
+export async function getFeed(limit = 30): Promise<FeedItem[]> {
+  if (DEMO) return (await demo()).getFeed(limit);
+  return ((unwrap(await supabase.rpc('get_feed', { p_limit: limit })) ?? []) as FeedItem[]).map(toFeed);
+}
+
+/** One activity, if it's yours or a club-mate's. */
+export async function getActivity(rideId: string): Promise<FeedItem | null> {
+  if (DEMO) return (await demo()).getActivity(rideId);
+  const rows = (unwrap(await supabase.rpc('get_activity', { p_ride: rideId })) ?? []) as FeedItem[];
+  return rows[0] ? toFeed(rows[0]) : null;
 }
 
 // ---------------------------------------------------------------------------

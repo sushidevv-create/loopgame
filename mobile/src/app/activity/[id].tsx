@@ -3,37 +3,39 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { activityTitle, rideMs } from '../../components/ActivityCard';
+import { activityTitle, rideMs, stolenLine } from '../../components/ActivityCard';
 import { BikeIcon, CloseIcon, FootIcon } from '../../components/Icons';
 import { TrailThumb } from '../../components/TrailThumb';
 import { Body, Display, Muted } from '../../components/ui';
-import { getRecentRides, type RideRow } from '../../lib/api';
-import { useAuth, useUserId } from '../../lib/auth';
+import { getActivity, type FeedItem } from '../../lib/api';
+import { useUserId } from '../../lib/auth';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
 import { SPORT_LABEL } from '../../lib/sport';
 import { C, F } from '../../lib/theme';
-import { loadTrail } from '../../lib/trails';
+import { loadTrail, previewTrail } from '../../lib/trails';
 import type { LatLng } from '../../lib/types';
 
 export default function ActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useUserId();
-  const { profile } = useAuth();
-  const [ride, setRide] = useState<RideRow | null | undefined>(undefined);
+  const [ride, setRide] = useState<FeedItem | null | undefined>(undefined);
   const [trail, setTrail] = useState<LatLng[] | null>(null);
 
   useEffect(() => {
     if (!me || !id) return;
     let alive = true;
     (async () => {
+      let a: FeedItem | null = null;
       try {
-        const rides = await getRecentRides(me);
-        if (alive) setRide(rides.find((r) => r.id === id) ?? null);
+        a = await getActivity(id);
       } catch {
-        if (alive) setRide(null);
+        a = null;
       }
-      const t = await loadTrail(id);
-      if (alive) setTrail(t);
+      if (!alive) return;
+      setRide(a);
+      // Your own ride: the full trail kept on this phone. Someone else's: the trimmed preview.
+      const local = a?.user_id === me ? await loadTrail(id) : null;
+      if (alive) setTrail(local ?? previewTrail(a?.preview));
     })();
     return () => {
       alive = false;
@@ -57,16 +59,18 @@ export default function ActivityScreen() {
         {ride === null ? <Muted>This activity isn’t available.</Muted> : null}
         {ride ? (
           <>
-            <TrailThumb points={trail} height={280} />
-            {!trail ? <Muted>The map is saved on the phone that recorded this activity.</Muted> : null}
+            <TrailThumb points={trail} height={280} color={ride.color} />
+            {!trail ? <Muted>No map for this activity: it was too short to share, or it was recorded on another phone.</Muted> : null}
+            {trail && ride.user_id !== me ? <Muted style={{ fontSize: 12 }}>The first and last 200 m are left off to protect where riders start and finish.</Muted> : null}
             <View style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {ride.sport === 'foot' ? <FootIcon size={16} color={C.muted} /> : <BikeIcon size={16} color={C.muted} />}
                 <Muted>
-                  {profile?.username ?? 'You'}, {rideDateLabel(ride.started_at)}, {SPORT_LABEL[ride.sport]}
+                  {ride.user_id === me ? 'You' : ride.username}, {rideDateLabel(ride.started_at)}, {SPORT_LABEL[ride.sport]}
                 </Muted>
               </View>
               <Display style={{ fontSize: 28 }}>{activityTitle(ride)}</Display>
+              {stolenLine(ride.stolen) ? <Body style={{ color: C.textSoft }}>{stolenLine(ride.stolen)}</Body> : null}
             </View>
             <View style={st.grid}>
               <Cell label="Distance" value={km(ride.distance_m)} unit="km" />
