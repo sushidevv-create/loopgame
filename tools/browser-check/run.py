@@ -285,7 +285,7 @@ def main():
             page.get_by_role("tab", name="My clubs").click()
             shot(page, "13b-my-clubs", "Invite riders", settle=2)
             page.goto(BASE + "/profile")
-            shot(page, "14-profile", "Your territory colour", settle=2)
+            shot(page, "14-profile", "Activities", settle=2)
             page.mouse.wheel(0, 600)
             shot(page, "15-profile-scrolled", None, settle=1)
             ctx.close()

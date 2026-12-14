@@ -258,6 +258,11 @@ export function GameMap({
         m.on('dragstart', () => cb.current.onUserPan?.());
         m.on('load', () => {
           cb.current.onRegionChange?.(regionOf(m));
+          // Map credits (required by the OpenStreetMap licence) start folded into the small ⓘ button;
+          // tapping it shows them. MapLibre otherwise opens them until the map is first moved.
+          const attrib = box.current?.querySelector('.maplibregl-ctrl-attrib');
+          attrib?.classList.remove('maplibregl-compact-show');
+          attrib?.removeAttribute('open');
           if (pendingCenter.current) {
             const { p, zoomIn } = pendingCenter.current;
             pendingCenter.current = null;

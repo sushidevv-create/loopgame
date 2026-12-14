@@ -16,6 +16,8 @@ import {
 } from '../lib/api';
 import { confirm, notify } from '../lib/dialog';
 import { inviteUrl } from '../lib/invite';
+import { clubColor } from '../lib/clubColor';
+import { router } from 'expo-router';
 import { C, F } from '../lib/theme';
 import { Body, Button, Display, Muted } from './ui';
 
@@ -62,8 +64,14 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
 
   return (
     <View style={st.card}>
+      <View style={[st.strip, { backgroundColor: clubColor(club.id) }]} />
       <View style={st.row}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${club.name}`}
+          onPress={() => router.push({ pathname: '/club/[id]', params: { id: club.id } })}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}
+        >
           <Display style={{ fontSize: 18 }} numberOfLines={1}>
             {club.name}
           </Display>
@@ -72,7 +80,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
             {owner ? ', created by you' : ''}
             {club.is_public ? ', listed publicly' : ''}
           </Muted>
-        </View>
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Leave ${club.name}`} onPress={() => onLeave(club)} style={st.linkBtn}>
           <Muted style={{ fontSize: 13 }}>Leave</Muted>
         </Pressable>
@@ -220,7 +228,8 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
 }
 
 const st = StyleSheet.create({
-  card: { backgroundColor: C.panel, borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: C.border },
+  card: { backgroundColor: C.panel, borderRadius: 12, padding: 14, paddingTop: 0, gap: 10, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  strip: { height: 8, marginHorizontal: -14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   linkBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 6 },
   manageBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },

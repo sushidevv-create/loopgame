@@ -24,14 +24,17 @@ type Period = 'today' | 'season';
 type Scope = string | 'near' | 'global';
 type Row = { key: string; rank: number; name: string; color: string; sub: string; value: string; valueLabel: string; extra?: string; me: boolean };
 
-/** Today / season boards for everyone, nearby or one club. Shown inside the Clubs tab. */
-export function LeaderboardView() {
+/**
+ * Today / season boards for everyone, nearby or one club. Shown inside the Clubs tab, and on a
+ * club's page with `clubId` (then it stays on that club and hides the scope chips).
+ */
+export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
   const me = useUserId();
   const { sport } = useSport();
   const countdown = useRoundCountdown();
   const [period, setPeriod] = useState<Period>('today');
   const [clubs, setClubs] = useState<Club[]>([]);
-  const [scope, setScope] = useState<Scope | null>(null);
+  const [scope, setScope] = useState<Scope | null>(clubId ?? null);
   const [rows, setRows] = useState<Row[]>([]);
   const [riders, setRiders] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -77,13 +80,13 @@ export function LeaderboardView() {
       const myClubs = await getMyClubs();
       setClubs(myClubs);
       // Default to the rider's first club.
-      let s = scope;
-      if (s === null || (s !== 'near' && s !== 'global' && !myClubs.some((c) => c.id === s))) {
+      let s = clubId ?? scope;
+      if (!clubId && (s === null || (s !== 'near' && s !== 'global' && !myClubs.some((c) => c.id === s)))) {
         s = myClubs[0]?.id ?? 'global';
         setScope(s);
       }
 
-      if (s !== 'near' && s !== 'global') {
+      if (s !== null && s !== 'near' && s !== 'global') {
         const data = period === 'today' ? toTodayRows(await getClubToday(s, sport), false) : toSeasonRows(await getClubSeason(s, sport));
         setRiders(data.length);
         setRows(data);
@@ -113,7 +116,7 @@ export function LeaderboardView() {
     } finally {
       setLoading(false);
     }
-  }, [period, scope, sport, toTodayRows, toSeasonRows]);
+  }, [period, scope, sport, toTodayRows, toSeasonRows, clubId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -127,13 +130,36 @@ export function LeaderboardView() {
     { id: 'global', label: 'Global' },
   ];
   const showPointsColumn = period === 'today' && scope === 'global';
+  // Your row, pinned under the list when you're further down than the first screen of rows.
+  const mine = rows.find((x) => x.me);
+  const pinMine = !!mine && mine.rank > 7;
+
+  const renderRow = (item: Row) => (
+          <View style={[st.item, item.me && st.itemMe]}>
+            <Text style={[st.rank, { color: item.rank <= 3 ? C.text : C.muted }]}>{item.rank}</Text>
+            <View style={[st.avatar, { backgroundColor: item.color }]}>
+              <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Body numberOfLines={1} style={{ fontFamily: F.bodySemi, fontSize: 15 }}>
+                {item.name}
+              </Body>
+              <Muted numberOfLines={1}>{item.sub}</Muted>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Display style={{ fontSize: 15 }}>{item.value}</Display>
+              <Muted style={{ fontSize: 11 }}>{item.valueLabel}</Muted>
+            </View>
+            {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.accent : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
+          </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={st.header}>
         <SportSwitch />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {clubId ? null : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {scopes.map((s) => {
             const on = s.id === scope;
             return (
@@ -150,7 +176,7 @@ export function LeaderboardView() {
               </Pressable>
             );
           })}
-        </ScrollView>
+        </ScrollView>}
 
         <View style={st.segment}>
           {(['today', 'season'] as Period[]).map((p) => (
@@ -184,7 +210,7 @@ export function LeaderboardView() {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.key}
-        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24, gap: 4, maxWidth: 640, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24, maxWidth: 640, width: '100%', alignSelf: 'center' }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
         ListEmptyComponent={
           !loading ? (
@@ -196,33 +222,16 @@ export function LeaderboardView() {
           ) : undefined
         }
         ListFooterComponent={
-          !clubs.length && !loading ? (
-            <Pressable accessibilityRole="button" onPress={() => router.navigate('/profile')} style={st.clubCta}>
+          !clubs.length && !loading && !clubId ? (
+            <Pressable accessibilityRole="button" onPress={() => router.navigate('/clubs')} style={st.clubCta}>
               <Body style={{ fontFamily: F.bodySemi }}>Ride with a club?</Body>
-              <Muted style={{ color: C.textSoft }}>Create one or join with an invite link from your Profile tab.</Muted>
+              <Muted style={{ color: C.textSoft }}>Create one or join one under My clubs.</Muted>
             </Pressable>
           ) : undefined
         }
-        renderItem={({ item }) => (
-          <View style={[st.item, item.me && st.itemMe]}>
-            <Text style={[st.rank, { color: item.rank <= 3 ? C.text : C.muted }]}>{item.rank}</Text>
-            <View style={[st.avatar, { backgroundColor: item.color }]}>
-              <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Body numberOfLines={1} style={{ fontFamily: F.bodySemi, fontSize: 15 }}>
-                {item.name}
-              </Body>
-              <Muted numberOfLines={1}>{item.sub}</Muted>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Display style={{ fontSize: 15 }}>{item.value}</Display>
-              <Muted style={{ fontSize: 11 }}>{item.valueLabel}</Muted>
-            </View>
-            {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.accent : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
-          </View>
-        )}
+        renderItem={({ item }) => renderRow(item)}
       />
+      {pinMine && mine ? <View style={st.pinned}>{renderRow(mine)}</View> : null}
     </View>
   );
 }
@@ -237,8 +246,9 @@ const st = StyleSheet.create({
   segBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: C.text },
   segText: { fontFamily: F.bodySemi, fontSize: 14, color: C.muted },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: 'transparent' },
-  itemMe: { backgroundColor: C.accentSoft, borderColor: C.accentBorder },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border },
+  pinned: { borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg, paddingHorizontal: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  itemMe: { backgroundColor: C.accentSoft, borderLeftWidth: 3, borderLeftColor: C.accent, borderBottomColor: C.border },
   rank: { width: 26, fontFamily: F.display, fontSize: 16 },
   avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
