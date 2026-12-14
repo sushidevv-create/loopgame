@@ -97,3 +97,19 @@ export const LocateIcon = ({ size = 20, color = '#fff', strokeWidth = 2 }: P) =>
     <Path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
   </Svg>
 );
+
+export const HomeIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M3 10.5 12 3l9 7.5" />
+    <Path d="M5 9.5V21h5v-6h4v6h5V9.5" />
+  </Svg>
+);
+
+export const UsersIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Circle cx="9" cy="8" r="3.5" />
+    <Path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5" />
+    <Path d="M16 4.8a3.5 3.5 0 0 1 0 6.4" />
+    <Path d="M18 14.8c1.9.7 3.2 2.5 3.5 5.2" />
+  </Svg>
+);

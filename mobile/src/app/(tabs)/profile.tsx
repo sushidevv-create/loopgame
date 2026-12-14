@@ -4,15 +4,10 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, Vie
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Display, Muted } from '../../components/ui';
 import {
-  createClub,
-  getMyClubs,
   getMyStats,
   getProfile,
   getRecentRides,
-  joinClub,
-  leaveClub,
   updateProfile,
-  type Club,
   type MyStats,
   type Profile,
   type RideRow,
@@ -22,11 +17,8 @@ import { DEMO } from '../../lib/demo/flag';
 import { SPORT_LABEL, useSport } from '../../lib/sport';
 import { SportSwitch } from '../../components/SportSwitch';
 import { BikeIcon, FootIcon } from '../../components/Icons';
-import { ClubCard } from '../../components/ClubCard';
 import { InstallCard } from '../../components/InstallCard';
-import { JoinClubs } from '../../components/JoinClubs';
-import { confirm, notify } from '../../lib/dialog';
-import { copyInvite, inviteUrl, shareInvite } from '../../lib/invite';
+import { notify } from '../../lib/dialog';
 import { formatDuration, km, rideDateLabel } from '../../lib/geo';
 import { C, F, PALETTE } from '../../lib/theme';
 
@@ -34,15 +26,10 @@ export default function ProfileScreen() {
   const me = useUserId();
   const auth = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [clubs, setClubs] = useState<Club[]>([]);
-  const [clubName, setClubName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
-  const [clubBusy, setClubBusy] = useState(false);
   const { sport } = useSport();
   const [stats, setStats] = useState<MyStats | null>(null);
   const [rides, setRides] = useState<RideRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadCount, setLoadCount] = useState(0);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
 
@@ -50,12 +37,10 @@ export default function ProfileScreen() {
     if (!me) return;
     setLoading(true);
     try {
-      const [p, s, r, c] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me), getMyClubs()]);
+      const [p, s, r] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me)]);
       setProfile(p);
       setStats(s);
       setRides(r);
-      setClubs(c);
-      setLoadCount((n) => n + 1);
     } catch (e) {
       notify('Could not load your profile', e instanceof Error ? e.message : String(e));
     } finally {
@@ -94,60 +79,6 @@ export default function ProfileScreen() {
       notify('Could not change name', e instanceof Error ? e.message : String(e));
     }
   }
-
-  async function newClub() {
-    if (clubName.trim().length < 3) return notify('Name your club', 'At least 3 characters.');
-    setClubBusy(true);
-    try {
-      const c = await createClub(clubName);
-      setClubName('');
-      await load();
-      notify(`${c.name} is ready`, `Share this invite link with your riders:\n${inviteUrl(c.code)}`);
-    } catch (e) {
-      notify('Couldn’t create the club', e instanceof Error ? e.message : String(e));
-    } finally {
-      setClubBusy(false);
-    }
-  }
-
-  async function joinWithCode() {
-    // Accept a full invite link or just the code.
-    const code = joinCode.trim().split('/').filter(Boolean).pop() ?? '';
-    if (!code) return;
-    setClubBusy(true);
-    try {
-      const c = await joinClub(code);
-      setJoinCode('');
-      await load();
-      notify(`Welcome to ${c.name}`);
-    } catch (e) {
-      notify('Couldn’t join', e instanceof Error ? e.message : String(e));
-    } finally {
-      setClubBusy(false);
-    }
-  }
-
-  async function invite(c: Club) {
-    try {
-      const how = await shareInvite(c.name, c.code);
-      if (how === 'copied') notify('Invite link copied', `Paste it in your club chat:\n${inviteUrl(c.code)}`);
-    } catch {
-      await copyInvite(c.code);
-      notify('Invite link copied', inviteUrl(c.code));
-    }
-  }
-
-  async function leave(c: Club) {
-    if (!(await confirm(`Leave ${c.name}?`, 'You can rejoin later with the invite link.', 'Leave', true))) return;
-    try {
-      await leaveClub(c.id);
-      await load();
-    } catch (e) {
-      notify('Couldn’t leave', e instanceof Error ? e.message : String(e));
-    }
-  }
-
-
 
   const color = profile?.color ?? C.accent;
 
@@ -202,54 +133,6 @@ export default function ProfileScreen() {
           <StatCard label="Season rank" value={stats?.season_rank ? `#${stats.season_rank}` : '—'} />
           <StatCard label={`${SPORT_LABEL[sport]} distance this season`} value={km(stats?.season_distance_m ?? 0)} unit=" km" />
           <StatCard label="Hexes captured" value={String(stats?.season_hexes ?? 0)} />
-        </View>
-
-        <View style={{ gap: 10 }}>
-          <Body style={st.sectionTitle}>{clubs.length === 1 ? 'Your club' : 'Your clubs'}</Body>
-          {clubs.length === 0 ? <Muted>You’re not in a club yet. Join one below or start your own.</Muted> : null}
-          {clubs.map((c) => (
-            <ClubCard key={c.id} club={c} onInvite={invite} onLeave={leave} onChanged={load} />
-          ))}
-        </View>
-
-        <JoinClubs refreshKey={loadCount} />
-
-        <View style={{ gap: 10 }}>
-          <View style={st.club}>
-            <Body style={{ fontFamily: F.bodySemi }}>{clubs.length ? 'Start another club' : 'Start a club'}</Body>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput
-                value={clubName}
-                onChangeText={setClubName}
-                placeholder="Club name"
-                placeholderTextColor={C.muted}
-                maxLength={40}
-                style={[st.nameInput, { fontSize: 15 }]}
-                accessibilityLabel="New club name"
-                onSubmitEditing={newClub}
-              />
-              <Pressable accessibilityRole="button" onPress={newClub} disabled={clubBusy} style={st.smallBtn}>
-                <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Create</Text>
-              </Pressable>
-            </View>
-            <Body style={{ fontFamily: F.bodySemi, marginTop: 6 }}>Have an invite link?</Body>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput
-                value={joinCode}
-                onChangeText={setJoinCode}
-                placeholder="Invite link or code"
-                placeholderTextColor={C.muted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[st.nameInput, { fontSize: 15 }]}
-                accessibilityLabel="Invite link or code"
-                onSubmitEditing={joinWithCode}
-              />
-              <Pressable accessibilityRole="button" onPress={joinWithCode} disabled={clubBusy} style={[st.smallBtn, { backgroundColor: C.text }]}>
-                <Text style={{ fontFamily: F.bodyBold, color: C.accentInk }}>Join</Text>
-              </Pressable>
-            </View>
-          </View>
         </View>
 
         <View style={{ gap: 10 }}>

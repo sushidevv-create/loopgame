@@ -62,6 +62,8 @@ def check_install(browser):
     for _ in range(4):
         page.get_by_text("Next").first.click()
     page.get_by_role("button", name="Allow location").click()
+    page.get_by_text("Record your first ride").wait_for(timeout=30000)
+    page.goto(BASE + "/map")
     page.get_by_text("Add LOOP to your home screen").wait_for(timeout=30000)
     print("iPhone tip shown:", page.get_by_text("Add to Home Screen", exact=True).count() >= 1)
     shot(page, "demo-11-install-tip-iphone", settle=2)
@@ -104,7 +106,10 @@ def main():
             page.get_by_text("Next").first.click()
         page.get_by_role("button", name="Allow location").click()
 
-        # 2. Map with computer rivals.
+        # 2. Home is the first tab now; the map with computer rivals is the Map tab.
+        page.get_by_text("Record your first ride").wait_for(timeout=30000)
+        shot(page, "demo-1b-home-empty", settle=1)
+        page.goto(BASE + "/map")
         page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
         time.sleep(14)  # rivals seed + software-rendered map
         shot(page, "demo-2-map", settle=1)
@@ -129,6 +134,12 @@ def main():
         hexes = page.get_by_text(re.compile(r"\+\d+ hexes")).first.inner_text()
         print("ride so far:", hexes)
         page.get_by_role("button", name="Finish ride").click()
+        # Finishing opens the activity page: title, stats and the trail map.
+        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) ride$")).first.wait_for(timeout=20000)
+        page.get_by_text("Loops closed").wait_for(timeout=10000)
+        assert page.get_by_label("Map of this ride").count() >= 1
+        shot(page, "demo-5-activity", settle=1)
+        page.goto(BASE + "/map")
         page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
         time.sleep(8)
         shot(page, "demo-5-map-after", settle=1)
@@ -142,13 +153,23 @@ def main():
         page.get_by_text(re.compile(r"Loop closed")).first.wait_for(timeout=150000)
         shot(page, "demo-5c-foot-loop", settle=0.5)
         page.get_by_role("button", name="Finish").click()
+        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) walk$")).first.wait_for(timeout=20000)
+        page.goto(BASE + "/map")
         page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
         time.sleep(4)
         foot_card = page.get_by_text("Your rank today").first.inner_text()
         print("foot card:", foot_card)
 
-        # 4. Leaderboards (on foot, then bike).
-        page.get_by_text("Leaders").last.click()
+        # 3c. Home feed with both activities, and the Record screen.
+        page.goto(BASE + "/")
+        page.get_by_label(re.compile(r"ride, [\d.]+ km")).first.wait_for(timeout=20000)
+        shot(page, "demo-5d-home-feed", settle=1)
+        page.get_by_role("button", name="Record", exact=True).click()
+        page.get_by_role("button", name=re.compile(r"^Start (Bike|On foot)$")).wait_for(timeout=20000)
+        shot(page, "demo-5e-record", settle=2)
+
+        # 4. Leaderboards (on foot, then bike), in the Clubs tab.
+        page.goto(BASE + "/clubs")
         time.sleep(3)
         shot(page, "demo-6-leaders-today")
         page.get_by_text("Season").click()
@@ -157,8 +178,8 @@ def main():
         time.sleep(3)
         shot(page, "demo-7b-leaders-season-bike")
 
-        # 5. Profile: clubs (no feedback form, no demo reset).
-        page.get_by_role("tab", name=re.compile("Profile")).click() if page.get_by_role("tab", name=re.compile("Profile")).count() else page.get_by_text("Profile", exact=True).last.click(force=True)
+        # 5. Clubs tab → My clubs (no feedback form or demo reset anywhere).
+        page.get_by_role("tab", name="My clubs").click()
         page.get_by_placeholder("Club name").wait_for(timeout=20000)
         assert page.get_by_text("Send feedback").count() == 0 and page.get_by_text("Start demo over").count() == 0
         page.get_by_placeholder("Club name").fill("Test Wheelers")
@@ -181,19 +202,23 @@ def main():
         page.get_by_text("Canal Runners").first.wait_for(timeout=10000)
         assert page.get_by_role("button", name="Ask to join Sunday Spinners").count() == 0, "search filters the list"
         page.reload()
+        page.get_by_role("tab", name="My clubs").click()
         page.get_by_role("button", name="Leave Sunday Spinners").wait_for(timeout=20000)
         print("clubs: request accepted by the computer owner; your club accepted a rider")
         shot(page, "demo-8c-clubs-joined")
-        page.get_by_text("Leaders", exact=True).last.click(force=True)
+        page.get_by_role("tab", name="Leaderboard").click()
         page.get_by_text("Test Wheelers").first.wait_for(timeout=10000)
         time.sleep(2)
         shot(page, "demo-9-club-board")
 
         # 6. Reload: progress is kept.
-        page.goto(BASE + "/")
+        page.goto(BASE + "/map")
         page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
         time.sleep(6)
         shot(page, "demo-10-after-reload")
+        page.goto(BASE + "/profile")
+        page.get_by_text("Your territory colour").wait_for(timeout=20000)
+        shot(page, "demo-11-you")
         print("demo loop button gone:", page.get_by_text("Demo loop").count() == 0, "| for real gone:", page.get_by_text("For real").count() == 0)
 
         check_install(browser)

@@ -1,9 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Body, Display, Muted } from '../../components/ui';
-import { useRoundCountdown } from '../../hooks/useCountdown';
+import { Body, Display, Muted } from './ui';
+import { useRoundCountdown } from '../hooks/useCountdown';
 import {
   getClubSeason,
   getClubToday,
@@ -13,19 +12,20 @@ import {
   type Club,
   type LeaderRow,
   type SeasonRow,
-} from '../../lib/api';
-import { SportSwitch } from '../../components/SportSwitch';
-import { useUserId } from '../../lib/auth';
-import { useSport } from '../../lib/sport';
-import { currentPosition } from '../../lib/location';
-import { C, F } from '../../lib/theme';
+} from '../lib/api';
+import { SportSwitch } from './SportSwitch';
+import { useUserId } from '../lib/auth';
+import { useSport } from '../lib/sport';
+import { currentPosition } from '../lib/location';
+import { C, F } from '../lib/theme';
 
 type Period = 'today' | 'season';
 /** A club id, or one of the open scopes. */
 type Scope = string | 'near' | 'global';
 type Row = { key: string; rank: number; name: string; color: string; sub: string; value: string; valueLabel: string; extra?: string; me: boolean };
 
-export default function Leaderboard() {
+/** Today / season boards for everyone, nearby or one club. Shown inside the Clubs tab. */
+export function LeaderboardView() {
   const me = useUserId();
   const { sport } = useSport();
   const countdown = useRoundCountdown();
@@ -129,9 +129,8 @@ export default function Leaderboard() {
   const showPointsColumn = period === 'today' && scope === 'global';
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={st.header}>
-        <Display style={{ fontSize: 28, letterSpacing: -0.5 }}>Leaderboard</Display>
         <SportSwitch />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -224,7 +223,7 @@ export default function Leaderboard() {
           </View>
         )}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 

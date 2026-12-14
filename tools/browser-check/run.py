@@ -267,7 +267,7 @@ def main():
             page.get_by_text("Next").click()
             shot(page, "09-onb-location", "Allow location")
             page.get_by_role("button", name="Allow location").click()
-            shot(page, "10-after-onboarding", "Leaderboard", settle=3)
+            shot(page, "10-after-onboarding", "Home", settle=3)
             print("  profile after onboarding:", b.profile, "clubs:", [c["name"] for c in b.clubs])
             print("  url after onboarding:", page.url)
             ctx.close()
@@ -276,14 +276,16 @@ def main():
             b = Backend(my_hexes=60, clubs=[{"id": "club-1", "name": "Sunday Riders", "code": "k7m2qx9p", "role": "owner", "members": 12}])
             ctx, page, name = new_page(browser, b)
             name[0] = "map"
-            page.goto(BASE + "/")
+            page.goto(BASE + "/map")
             shot(page, "11-map", "You hold", settle=5)
-            page.get_by_text("Leaders").last.click()
+            page.goto(BASE + "/clubs")
             shot(page, "12-leaderboard-club", "Club ranking", settle=2)
             page.get_by_text("Season").click()
             shot(page, "13-leaderboard-season", "days in the top 10", settle=1.5)
-            page.get_by_text("Profile").last.click()
-            shot(page, "14-profile", "Invite riders", settle=2)
+            page.get_by_role("tab", name="My clubs").click()
+            shot(page, "13b-my-clubs", "Invite riders", settle=2)
+            page.goto(BASE + "/profile")
+            shot(page, "14-profile", "Your territory colour", settle=2)
             page.mouse.wheel(0, 600)
             shot(page, "15-profile-scrolled", None, settle=1)
             ctx.close()
@@ -292,7 +294,7 @@ def main():
             b = Backend(my_hexes=0)
             ctx, page, name = new_page(browser, b, first_capture_done=False)
             name[0] = "newrider"
-            page.goto(BASE + "/")
+            page.goto(BASE + "/map")
             shot(page, "16-map-first-goal", "Take your first hexagons", settle=4)
             ctx.close()
 
@@ -300,7 +302,7 @@ def main():
             b = Backend(my_hexes=0)
             ctx, page, name = new_page(browser, b, first_capture_done=False)
             name[0] = "ride"
-            page.goto(BASE + "/")
+            page.goto(BASE + "/map")
             page.get_by_text("Start ride").wait_for(timeout=20000)
             time.sleep(2)
             page.get_by_text("Start ride").click()
@@ -325,6 +327,7 @@ def main():
             time.sleep(5)
             print("  location.href:", page.evaluate("location.href"), "history.length:", page.evaluate("history.length"))
             print("  url after finish:", page.url, "| actions:", [c[1] for c in b.calls if c[0] == "ACTION"])
+            assert "/activity/" in page.url, "Finish opens the activity page"
             page.screenshot(path=os.path.join(SHOTS, "19-after-finish.png"))
             ctx.close()
 

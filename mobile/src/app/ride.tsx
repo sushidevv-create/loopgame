@@ -18,6 +18,7 @@ import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
 import { requestPermission, watchPosition, type Fix, type RecordingMode } from '../lib/location';
+import { saveTrail } from '../lib/trails';
 import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
 import { C, F, GAME } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
@@ -67,6 +68,10 @@ export default function RideScreen() {
   const [offline, setOffline] = useState(false);
   const [weakGps, setWeakGps] = useState(false);
   const [mode, setMode] = useState<RecordingMode | null>(null);
+  const trailRef = useRef<LatLng[]>([]);
+  useEffect(() => {
+    trailRef.current = trail;
+  }, [trail]);
   // Lets GPS fixes trigger an upload: on a locked iPhone, timers may not run but location updates do.
   const flushRef = useRef<() => unknown>(() => {});
   const lastFlushAt = useRef(0);
@@ -261,7 +266,10 @@ export default function RideScreen() {
     } catch {
       // the daily job closes forgotten rides anyway
     }
-    leaveRide();
+    if (!rideId) return leaveRide();
+    await saveTrail(rideId, trailRef.current);
+    // Straight to the summary, like finishing an activity elsewhere; the ride screen leaves the history.
+    router.replace({ pathname: '/activity/[id]', params: { id: rideId } });
   }, [flush, rideId]);
 
   const confirmFinish = useCallback(async () => {
@@ -378,28 +386,16 @@ export default function RideScreen() {
         trailStart={openDistance > 0 ? trailStart : null}
         preview={hint && !hint.tooBig ? preview : []}
         flash={flash}
-        bottomInset={230}
+        bottomInset={300}
       />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
-        <View style={st.statsCard}>
-          <View style={st.row}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
-              <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
-              <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]}>
-                {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo loop, ${SPORT_LABEL[sport]}` : `Recording, ${SPORT_LABEL[sport]}`}
-              </Text>
-              {offline ? <Muted style={{ color: '#FF8A4C' }}>· offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>· weak GPS</Muted> : null}
-            </View>
-            <Body style={{ fontSize: 13, color: C.textSoft }}>
-              {sport === 'bike' ? 'This ride' : 'So far'} <Text style={{ fontFamily: F.display, color: C.accent }}>+{hexes} hexes</Text>
-            </Body>
-          </View>
-          <View style={st.statsGrid}>
-            <Stat label="Distance" value={km(distance)} unit=" km" />
-            <Stat label="Time" value={formatDuration(elapsed)} />
-            <Stat label="Speed" value={speedKmh.toFixed(1)} unit=" km/h" />
-          </View>
+        <View style={st.statusPill}>
+          <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
+          <Text style={[st.status, { color: phase === 'riding' ? C.accent : C.muted }]} numberOfLines={1}>
+            {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo loop, ${SPORT_LABEL[sport]}` : `Recording, ${SPORT_LABEL[sport]}`}
+          </Text>
+          {offline ? <Muted style={{ color: '#FF8A4C' }}>offline, will retry</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>weak GPS</Muted> : null}
         </View>
 
         {awake.ok === false ? (
@@ -472,15 +468,31 @@ export default function RideScreen() {
               </Muted>
             </View>
           )}
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button
-              label={phase === 'paused' ? 'Resume' : 'Pause'}
-              variant="secondary"
+          <View style={st.bigStats}>
+            <BigStat label="Time" value={formatDuration(elapsed)} />
+            <BigStat label="Distance" value={km(distance)} unit="km" />
+            <BigStat label={sport === 'bike' ? 'Hexes this ride' : 'Hexes so far'} value={`+${hexes}`} accent />
+          </View>
+          <Muted style={{ textAlign: 'center', fontSize: 12 }}>{speedKmh.toFixed(1)} km/h</Muted>
+          <View style={st.controls}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={phase === 'paused' ? 'Resume' : 'Pause'}
               onPress={togglePause}
               disabled={phase !== 'riding' && phase !== 'paused'}
-              style={{ flex: 1, height: 54 }}
-            />
-            <Button label={SPORT_VERB[sport].finish} onPress={confirmFinish} busy={phase === 'finishing'} disabled={phase === 'starting'} style={{ flex: 1, height: 54 }} />
+              style={[st.roundBtn, phase === 'paused' && { backgroundColor: C.accent, borderColor: C.accent }]}
+            >
+              <Text style={[st.roundText, phase === 'paused' && { color: C.accentInk }]}>{phase === 'paused' ? 'Resume' : 'Pause'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={SPORT_VERB[sport].finish}
+              onPress={confirmFinish}
+              disabled={phase === 'starting' || phase === 'finishing'}
+              style={[st.roundBtn, st.finishBtn]}
+            >
+              <Text style={[st.roundText, { color: C.accentInk }]}>{phase === 'finishing' ? 'Saving…' : 'Finish'}</Text>
+            </Pressable>
           </View>
         </View>
       </View>
@@ -502,14 +514,14 @@ export default function RideScreen() {
   );
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function BigStat({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
   return (
-    <View style={{ flex: 1 }}>
-      <Muted>{label}</Muted>
-      <Display style={{ fontSize: 24 }}>
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Display style={{ fontSize: 30, color: accent ? C.accent : C.text, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
         {value}
-        {unit ? <Text style={{ fontSize: 13, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
+        {unit ? <Text style={{ fontSize: 14, fontFamily: F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
       </Display>
+      <Muted style={{ fontSize: 12 }}>{label}</Muted>
     </View>
   );
 }
@@ -517,8 +529,12 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  statsCard: { backgroundColor: C.overlay, borderColor: C.border, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, gap: 12 },
-  statsGrid: { flexDirection: 'row', gap: 8 },
+  statusPill: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.overlay, borderColor: C.border, borderWidth: 1, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, maxWidth: '100%' },
+  bigStats: { flexDirection: 'row', gap: 4, paddingTop: 4 },
+  controls: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 4 },
+  roundBtn: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, borderColor: C.border, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  finishBtn: { backgroundColor: C.accent, borderColor: C.accent },
+  roundText: { fontFamily: F.bodyBold, fontSize: 14, color: C.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
   status: { fontFamily: F.bodySemi, fontSize: 13 },
   warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#2A1A12', borderWidth: 1, borderColor: '#6B3A1E' },

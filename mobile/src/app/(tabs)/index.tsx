@@ -1,220 +1,71 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// Home: a feed of your activities, newest first, Strava-style cards.
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GameMap, type GameMapHandle } from '../../components/GameMap';
-import { BikeIcon, ClockIcon, FootIcon, LocateIcon } from '../../components/Icons';
-import { SportSwitch } from '../../components/SportSwitch';
-import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
-import { useRoundCountdown } from '../../hooks/useCountdown';
-import { useHexes } from '../../hooks/useHexes';
-import { getMyToday, getTodayLeaderboard, type LeaderRow, type MyToday } from '../../lib/api';
-import { useUserId } from '../../lib/auth';
-import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
-import { SPORT_VERB, useSport } from '../../lib/sport';
-import { notify } from '../../lib/dialog';
-import { FIRST_CAPTURE_KEY, INSTALL_HIDDEN_KEY, LOCATION_OK_KEY } from '../../lib/flags';
-import { InstallCard } from '../../components/InstallCard';
-import { currentPosition, permissionState, requestPermission } from '../../lib/location';
-import { C, F, GAME } from '../../lib/theme';
-import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
+import { ActivityCard } from '../../components/ActivityCard';
+import { Body, Button, Display, Muted } from '../../components/ui';
+import { getRecentRides, type RideRow } from '../../lib/api';
+import { useAuth, useUserId } from '../../lib/auth';
+import { C } from '../../lib/theme';
+import { loadTrails } from '../../lib/trails';
+import type { LatLng } from '../../lib/types';
 
-
-export default function MapScreen() {
+export default function HomeScreen() {
   const me = useUserId();
-  const { sport } = useSport();
-  const map = useRef<GameMapHandle>(null);
-  const [region, setRegion] = useState<MapRegion | null>(null);
-  const [here, setHere] = useState<LatLng | null>(null);
-  const [location, setLocation] = useState<'unknown' | 'ok' | 'ask' | 'blocked'>('unknown');
-  const [mine, setMine] = useState<MyToday | null>(null);
-  const [rivals, setRivals] = useState<LeaderRow[]>([]);
-  const [firstGoal, setFirstGoal] = useState(false);
-  const [showInstall, setShowInstall] = useState(false);
-  const countdown = useRoundCountdown();
-  const { visible, refresh } = useHexes(region, sport);
+  const { profile } = useAuth();
+  const [rides, setRides] = useState<RideRow[] | null>(null);
+  const [trails, setTrails] = useState<Record<string, LatLng[]>>({});
+  const [loading, setLoading] = useState(false);
 
-  const locate = useCallback(async (zoomIn: boolean) => {
-    const fix = await currentPosition();
-    if (!fix) return false;
-    const p = { latitude: fix.lat, longitude: fix.lng };
-    setHere(p);
-    setLocation('ok');
-    AsyncStorage.setItem(LOCATION_OK_KEY, '1');
-    map.current?.centerOn(p, zoomIn);
-    return true;
-  }, []);
-
-  // The home-screen tip shows until the rider hides it (it stays in Profile).
-  useEffect(() => {
-    AsyncStorage.getItem(INSTALL_HIDDEN_KEY).then((v) => setShowInstall(v !== '1'));
-  }, []);
-  const hideInstall = useCallback(() => {
-    setShowInstall(false);
-    AsyncStorage.setItem(INSTALL_HIDDEN_KEY, '1');
-  }, []);
-
-  // Centre on the rider if location is already allowed; otherwise offer a button (no surprise prompt).
-  useEffect(() => {
-    (async () => {
-      const state = await permissionState();
-      const allowedBefore = (await AsyncStorage.getItem(LOCATION_OK_KEY)) === '1';
-      if (state === 'denied') return setLocation('blocked');
-      if (state === 'granted' || allowedBefore) {
-        if (!(await locate(true))) setLocation('ask');
-      } else setLocation('ask');
-    })();
-  }, [locate]);
-
-  async function allowLocation() {
-    const result = await requestPermission();
-    if (result === 'denied') return setLocation('blocked');
-    if (!(await locate(true))) notify('No GPS fix yet', 'Try again outdoors in a moment.');
-  }
-
-  const loadStanding = useCallback(async () => {
+  const load = useCallback(async () => {
+    if (!me) return;
+    setLoading(true);
     try {
-      const m = await getMyToday(sport);
-      setMine(m);
-      const done = (await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) === '1';
-      if (m.hexes > 0 && !done) AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
-      setFirstGoal(m.hexes === 0 && !done);
-      if (here) setRivals((await getTodayLeaderboard({ lat: here.latitude, lng: here.longitude }, sport)).filter((r) => r.user_id !== me).slice(0, 3));
-      else setRivals([]);
+      const r = await getRecentRides(me);
+      setRides(r);
+      setTrails(await loadTrails(r.map((x) => x.id)));
     } catch {
-      // offline
+      setRides((r) => r ?? []);
+    } finally {
+      setLoading(false);
     }
-  }, [here, me, sport]);
-
-  // Demo mode: refresh the standing when you or a computer rival captures ground.
-  useEffect(() => (DEMO ? onDemoChange(loadStanding) : undefined), [loadStanding]);
+  }, [me]);
 
   useFocusEffect(
     useCallback(() => {
-      loadStanding();
-      refresh();
-      const id = setInterval(loadStanding, 30_000);
-      return () => clearInterval(id);
-    }, [loadStanding, refresh]),
+      load();
+    }, [load]),
   );
 
-
-
-  const sportIcon = sport === 'bike' ? <BikeIcon color={C.accentInk} /> : <FootIcon color={C.accentInk} />;
-
-  const tip =
-    location === 'blocked'
-      ? Platform.OS === 'web'
-        ? 'Location is blocked for this site — allow it in your browser settings to ride.'
-        : 'Location is off for LOOP — turn it on in Settings to ride.'
-      : `Every hexagon you ${sport === 'bike' ? 'ride' : 'run or walk'} through is yours. Close a loop to take everything inside.`;
+  const rider = { name: profile?.username ?? 'You', color: profile?.color ?? C.accent };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={225} />
-
-      <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
-        <View style={st.row}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Display style={{ fontSize: 24, letterSpacing: -0.5 }}>
-              LOOP<Text style={{ color: C.accent }}>.</Text>
-            </Display>
-          </View>
-          <Pill>
-            <ClockIcon color={C.textSoft} />
-            <Body style={{ fontSize: 13, color: C.textSoft }}>Round ends in {countdown}</Body>
-          </Pill>
-        </View>
-
-        <SportSwitch />
-
-        <Card style={st.row}>
-          <View>
-            <Muted>Your rank today</Muted>
-            <Display style={{ fontSize: 26 }}>
-              {mine?.rank ? `#${mine.rank}` : '—'} <Text style={st.unit}>of {mine?.riders ?? 0} riders</Text>
-            </Display>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Muted>You hold</Muted>
-            <Display style={{ fontSize: 26, color: C.accent }}>
-              {mine?.hexes ?? 0} <Text style={[st.unit, { color: C.accent }]}>hexes</Text>
-            </Display>
-          </View>
-        </Card>
-
-        {rivals.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pill style={st.chip}>
-              <Dot color={C.accent} />
-              <Body style={{ fontSize: 12 }}>You</Body>
-            </Pill>
-            {rivals.map((r) => (
-              <Pill key={r.user_id} style={st.chip}>
-                <Dot color={r.color} />
-                <Body style={{ fontSize: 12 }}>
-                  {r.username} {r.hexes}
-                </Body>
-              </Pill>
-            ))}
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
+      <ScrollView
+        contentContainerStyle={st.list}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
+      >
+        <Display style={{ fontSize: 28, letterSpacing: -0.5 }}>Home</Display>
+        {rides?.length === 0 ? (
+          <View style={st.empty}>
+            <Display style={{ fontSize: 20 }}>Record your first ride</Display>
+            <Body style={{ color: C.textSoft }}>
+              Every hexagon you pass through becomes yours today. Close a loop to take everything inside.
+            </Body>
+            <Button label="Record" onPress={() => router.push('/record')} />
           </View>
         ) : null}
-
-        {location === 'ask' ? (
-          <Card style={{ gap: 10 }}>
-            <Body style={{ fontFamily: F.bodySemi }}>See the map around you</Body>
-            <Muted style={{ fontSize: 13, color: C.textSoft }}>
-              LOOP needs your location to show nearby territory and record rides.
-            </Muted>
-            <Button label="Allow location" onPress={allowLocation} style={{ height: 46 }} />
-          </Card>
-        ) : null}
-      </SafeAreaView>
-
-      <View style={st.bottom} pointerEvents="box-none">
-        {firstGoal ? (
-          <View style={st.goal}>
-            <Body style={{ fontFamily: F.display, fontSize: 18 }}>Take your first hexagons</Body>
-            <Muted style={{ color: '#C9D1B8', fontSize: 13 }}>
-              Every hexagon you pass through turns your colour. Come back to where you started (after {GAME.minLoopLenM} m) and everything inside is yours too.
-            </Muted>
-          </View>
-        ) : null}
-        <View style={[st.row, { alignItems: 'flex-end' }]} pointerEvents="box-none">
-          {!firstGoal ? (
-            <Pill style={{ flexShrink: 1 }}>
-              <Body style={{ fontSize: 12, color: C.textSoft }}>{tip}</Body>
-            </Pill>
-          ) : (
-            <View />
-          )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Centre on me" onPress={() => locate(true)} style={st.round}>
-            <LocateIcon color={C.text} />
-          </Pressable>
-        </View>
-        {showInstall && !firstGoal ? <InstallCard onDismiss={hideInstall} /> : null}
-        <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
-      </View>
-    </View>
+        {rides?.map((r) => (
+          <ActivityCard key={r.id} ride={r} rider={rider} trail={trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
+        ))}
+        {rides?.length ? <Muted style={{ textAlign: 'center' }}>Your last {rides.length} activities</Muted> : null}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const st = StyleSheet.create({
-  top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  unit: { fontSize: 14, fontFamily: F.bodyMedium, color: C.muted },
-  chip: { paddingVertical: 5, paddingHorizontal: 10, borderWidth: 0 },
-  round: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.overlay,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goal: { padding: 14, borderRadius: 16, backgroundColor: C.toastBg, borderWidth: 1, borderColor: C.toastBorder, gap: 4 },
+  list: { padding: 16, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  empty: { backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
 });
