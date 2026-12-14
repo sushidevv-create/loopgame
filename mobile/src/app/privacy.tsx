@@ -6,7 +6,7 @@ import { Body, Muted } from '../components/ui';
 import { C, F } from '../lib/theme';
 
 /** Where players can write about their data. */
-export const PRIVACY_CONTACT = 'privacy@loopgame.app';
+export const PRIVACY_CONTACT = 'devwenn7@gmail.com';
 const UPDATED = '14 December 2026';
 
 const SECTIONS: { title: string; body: string[] }[] = [
