@@ -50,7 +50,7 @@ export default function Welcome() {
             LOOP<Text style={{ color: C.accent }}>.</Text>
           </Display>
           <Body style={{ color: C.textSoft, fontSize: 17, lineHeight: 24 }}>
-            Ride, run or walk a loop and everything inside it becomes yours. Hold the most ground by midnight to win
+            Every hexagon you ride, run or walk through becomes yours. Close a loop to take everything inside. Hold the most ground by midnight to win
             the day.
           </Body>
         </View>
