@@ -44,7 +44,7 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
           <Text style={st.avatarText}>{rider.name.charAt(0).toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Body style={{ fontFamily: F.bodySemi, fontSize: 15 }} numberOfLines={1}>
+          <Body style={{ fontFamily: F.bodySemi, fontSize: 17 }} numberOfLines={1}>
             {rider.name}
           </Body>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -68,7 +68,7 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
       </View>
 
       {trail ? <TrailThumb points={trail} color={rider.color} /> : null}
-      {steals ? <Body style={{ fontSize: 14, color: C.textSoft }}>{steals}</Body> : null}
+      {steals ? <Body style={{ fontSize: 17, color: C.textSoft }}>{steals}</Body> : null}
     </Pressable>
   );
 }
@@ -76,8 +76,8 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress }: Props) {
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <View style={{ flex: 1 }}>
-      <Muted style={{ fontSize: 12 }}>{label}</Muted>
-      <Display style={{ fontSize: 18, color: accent ? C.accent : C.text }}>{value}</Display>
+      <Muted style={{ fontSize: 13 }}>{label}</Muted>
+      <Display style={{ fontSize: 18, color: C.text }}>{value}</Display>
     </View>
   );
 }

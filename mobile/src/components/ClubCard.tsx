@@ -100,7 +100,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
           }}
           style={st.manageBtn}
         >
-          <Body style={{ fontFamily: F.bodySemi, fontSize: 14 }}>{open ? 'Hide settings' : 'Manage club'}</Body>
+          <Body style={{ fontFamily: F.bodySemi, fontSize: 17 }}>{open ? 'Hide settings' : 'Manage club'}</Body>
           {club.requests > 0 ? (
             <View style={st.badge}>
               <Text style={st.badgeText}>
@@ -115,7 +115,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
         <View style={{ gap: 14 }}>
           <View style={st.row}>
             <View style={{ flex: 1 }}>
-              <Body style={{ fontFamily: F.bodySemi, fontSize: 15 }}>List publicly</Body>
+              <Body style={{ fontFamily: F.bodySemi, fontSize: 17 }}>List publicly</Body>
               <Muted>Riders can find {club.name} and ask to join. You decide who gets in.</Muted>
             </View>
             <Switch
@@ -135,7 +135,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
               {requests.map((r) => (
                 <View key={r.user_id} style={st.row}>
                   <View style={[st.dot, { backgroundColor: r.color }]} />
-                  <Body style={{ flex: 1, fontSize: 15 }} numberOfLines={1}>
+                  <Body style={{ flex: 1, fontSize: 17 }} numberOfLines={1}>
                     {r.username}
                   </Body>
                   <Pressable
@@ -188,7 +188,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
             {members.map((m) => (
               <View key={m.user_id} style={st.row}>
                 <View style={[st.dot, { backgroundColor: m.color }]} />
-                <Body style={{ flex: 1, fontSize: 15 }} numberOfLines={1}>
+                <Body style={{ flex: 1, fontSize: 17 }} numberOfLines={1}>
                   {m.username}
                   {m.role === 'owner' ? <Text style={{ color: C.muted }}> (owner)</Text> : null}
                 </Body>
@@ -219,7 +219,7 @@ export function ClubCard({ club, onInvite, onLeave, onChanged }: Props) {
             }}
             style={st.linkBtn}
           >
-            <Body style={{ fontSize: 14, color: C.textSoft }}>Make a new invite link</Body>
+            <Body style={{ fontSize: 17, color: C.textSoft }}>Make a new invite link</Body>
           </Pressable>
         </View>
       ) : null}
@@ -233,14 +233,14 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   linkBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 6 },
   manageBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  badge: { backgroundColor: C.accent, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  badgeText: { fontFamily: F.bodyBold, fontSize: 12, color: C.accentInk },
+  badge: { backgroundColor: C.action, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  badgeText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
   sub: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
   dot: { width: 14, height: 14, borderRadius: 7 },
-  pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  pillText: { fontFamily: F.bodyBold, color: C.accentInk, fontSize: 14 },
+  pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
+  pillText: { fontFamily: F.bodyBold, color: C.accentInk, fontSize: 17 },
   pillGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.border },
-  pillGhostText: { fontFamily: F.bodySemi, color: C.text, fontSize: 14 },
+  pillGhostText: { fontFamily: F.bodySemi, color: C.text, fontSize: 17 },
   input: {
     flex: 1,
     height: 44,
@@ -251,6 +251,6 @@ const st = StyleSheet.create({
     borderColor: C.border,
     color: C.text,
     fontFamily: F.body,
-    fontSize: 15,
+    fontSize: 17,
   },
 });

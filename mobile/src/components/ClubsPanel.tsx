@@ -9,8 +9,10 @@ import { C, F } from '../lib/theme';
 import { ClubCard } from './ClubCard';
 import { JoinClubs } from './JoinClubs';
 import { Body, Muted } from './ui';
+import { useTabBarSpace } from './TabBar';
 
 export function ClubsPanel() {
+  const barSpace = useTabBarSpace();
   const [clubs, setClubs] = useState<Club[]>([]);
   const [clubName, setClubName] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -90,8 +92,8 @@ export function ClubsPanel() {
 
   return (
     <ScrollView
-      contentContainerStyle={{ padding: 16, gap: 18, maxWidth: 640, width: '100%', alignSelf: 'center' }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
+      contentContainerStyle={{ padding: 16, paddingBottom: barSpace + 16, gap: 18, maxWidth: 640, width: '100%', alignSelf: 'center' }}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}
     >
         <View style={{ gap: 10 }}>
           <Body style={st.sectionTitle}>{clubs.length === 1 ? 'Your club' : 'Your clubs'}</Body>
@@ -113,7 +115,7 @@ export function ClubsPanel() {
                 placeholder="Club name"
                 placeholderTextColor={C.muted}
                 maxLength={40}
-                style={[st.nameInput, { fontSize: 15 }]}
+                style={[st.nameInput, { fontSize: 17 }]}
                 accessibilityLabel="New club name"
                 onSubmitEditing={newClub}
               />
@@ -130,7 +132,7 @@ export function ClubsPanel() {
                 placeholderTextColor={C.muted}
                 autoCapitalize="none"
                 autoCorrect={false}
-                style={[st.nameInput, { fontSize: 15 }]}
+                style={[st.nameInput, { fontSize: 17 }]}
                 accessibilityLabel="Invite link or code"
                 onSubmitEditing={joinWithCode}
               />
@@ -159,5 +161,5 @@ const st = StyleSheet.create({
     color: C.text,
     fontFamily: F.body,
   },
-  smallBtn: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  smallBtn: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
 });

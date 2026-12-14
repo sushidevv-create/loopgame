@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { C, F } from '../lib/theme';
+import { C, F, T } from '../lib/theme';
 import { AlertIcon, CheckIcon } from './Icons';
 
 type TP = { children: ReactNode; style?: StyleProp<TextStyle>; numberOfLines?: number };
@@ -12,13 +12,13 @@ export const Display = ({ children, style, numberOfLines }: TP) => (
 );
 
 export const Body = ({ children, style, numberOfLines }: TP) => (
-  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.text, fontSize: 14 }, style]}>
+  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.text, fontSize: T.body, lineHeight: 22 }, style]}>
     {children}
   </Text>
 );
 
 export const Muted = ({ children, style, numberOfLines }: TP) => (
-  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.muted, fontSize: 12 }, style]}>
+  <Text numberOfLines={numberOfLines} style={[{ fontFamily: F.body, color: C.muted, fontSize: T.label, lineHeight: 18 }, style]}>
     {children}
   </Text>
 );
@@ -46,13 +46,15 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary';
+  /** record = lime, only for starting a ride. primary = white, for everything else. */
+  variant?: 'record' | 'primary' | 'secondary';
   icon?: ReactNode;
   busy?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const primary = variant === 'primary';
+  const filled = variant !== 'secondary';
+  const ink = variant === 'record' ? C.accentInk : variant === 'primary' ? C.actionInk : C.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -61,17 +63,17 @@ export function Button({
       disabled={disabled || busy}
       style={({ pressed }) => [
         s.button,
-        primary ? s.buttonPrimary : s.buttonSecondary,
+        variant === 'record' ? s.buttonRecord : filled ? s.buttonPrimary : s.buttonSecondary,
         (pressed || disabled) && { opacity: 0.7 },
         style,
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={primary ? C.accentInk : C.text} />
+        <ActivityIndicator color={ink} />
       ) : (
         <>
           {icon}
-          <Text style={[s.buttonText, { color: primary ? C.accentInk : C.text }]}>{label}</Text>
+          <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
         </>
       )}
     </Pressable>
@@ -86,8 +88,8 @@ export function Toast({ title, detail, kind = 'good' }: { title: string; detail?
         {good ? <CheckIcon color={C.accentInk} /> : <AlertIcon color={C.accentInk} />}
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.bodyBold, color: C.text, fontSize: 14 }}>{title}</Text>
-        {detail ? <Text style={{ fontFamily: F.body, color: '#C9D1B8', fontSize: 12 }}>{detail}</Text> : null}
+        <Text style={{ fontFamily: F.bodyBold, color: C.text, fontSize: T.body, lineHeight: 22 }}>{title}</Text>
+        {detail ? <Text style={{ fontFamily: F.body, color: '#C9D1B8', fontSize: T.label }}>{detail}</Text> : null}
       </View>
     </View>
   );
@@ -122,7 +124,8 @@ export const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
   },
-  buttonPrimary: { backgroundColor: C.accent },
+  buttonRecord: { backgroundColor: C.accent },
+  buttonPrimary: { backgroundColor: C.action },
   buttonSecondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#3A414D' },
   buttonText: { fontFamily: F.display, fontSize: 17 },
   toast: {

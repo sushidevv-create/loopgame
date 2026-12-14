@@ -32,6 +32,7 @@ import { SPORT_LABEL, useSport } from '../../lib/sport';
 import { C, F, PALETTE } from '../../lib/theme';
 import { loadTrails } from '../../lib/trails';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
+import { useTabBarSpace } from '../../components/TabBar';
 
 type Tab = 'activities' | 'grid' | 'stats';
 const TABS: [Tab, string][] = [
@@ -41,6 +42,7 @@ const TABS: [Tab, string][] = [
 ];
 
 export default function YouScreen() {
+  const barSpace = useTabBarSpace();
   const me = useUserId();
   const auth = useAuth();
   const { sport } = useSport();
@@ -109,8 +111,8 @@ export default function YouScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView
-        contentContainerStyle={st.page}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
+        contentContainerStyle={[st.page, { paddingBottom: barSpace + 16 }]}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}
       >
         {/* Header */}
         <View style={st.header}>
@@ -146,7 +148,7 @@ export default function YouScreen() {
                 <Display style={{ fontSize: 26 }} numberOfLines={1}>
                   {profile?.username ?? '…'}
                 </Display>
-                <Muted style={{ fontSize: 12 }}>Tap to change your name</Muted>
+                <Muted style={{ fontSize: 13 }}>Tap to change your name</Muted>
               </Pressable>
             )}
           </View>
@@ -176,7 +178,7 @@ export default function YouScreen() {
           <Total label="Distance" value={km(stats?.season_distance_m ?? 0)} unit="km" />
           <Total label="Hexes" value={String(stats?.season_hexes ?? 0)} />
         </View>
-        <Muted style={{ fontSize: 12, marginTop: -8 }}>{SPORT_LABEL[sport]}, this season</Muted>
+        <Muted style={{ fontSize: 13, marginTop: -8 }}>{SPORT_LABEL[sport]}, this season</Muted>
 
         {/* Tabs */}
         <View style={st.tabs} accessibilityRole="tablist">
@@ -195,7 +197,7 @@ export default function YouScreen() {
             {rides.length === 0 ? (
               <View style={st.empty}>
                 <Body style={{ color: C.textSoft }}>No activities yet.</Body>
-                <Button label="Record" onPress={() => router.push('/record')} />
+                <Button label="Record" variant="record" onPress={() => router.push('/record')} />
               </View>
             ) : null}
             {rides.map((r) => (
@@ -277,7 +279,7 @@ function MyGrid({ me }: { me: string | null }) {
       <View style={st.mapBox}>
         <GameMap ref={map} hexes={mine} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} />
       </View>
-      <Muted style={{ fontSize: 12 }}>Hexes reset at midnight UTC. Move the map to see more of yours.</Muted>
+      <Muted style={{ fontSize: 13 }}>Hexes reset at midnight UTC. Move the map to see more of yours.</Muted>
     </View>
   );
 }
@@ -285,11 +287,11 @@ function MyGrid({ me }: { me: string | null }) {
 function Total({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
   return (
     <View style={{ flex: 1 }}>
-      <Display style={{ fontSize: 24, color: accent ? C.accent : C.text }} numberOfLines={1}>
+      <Display style={{ fontSize: 24, color: C.text }} numberOfLines={1}>
         {value}
         {unit ? <Text style={{ fontSize: 13, fontFamily: F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
       </Display>
-      <Muted style={{ fontSize: 12 }}>{label}</Muted>
+      <Muted style={{ fontSize: 13 }}>{label}</Muted>
     </View>
   );
 }
@@ -300,7 +302,7 @@ function StatCard({ label, value, unit, color }: { label: string; value: string;
       <Muted>{label}</Muted>
       <Display style={{ fontSize: 26, color: color ?? C.text }}>
         {value}
-        {unit ? <Text style={{ fontSize: 14, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
+        {unit ? <Text style={{ fontSize: 17, fontFamily: F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
       </Display>
     </View>
   );
@@ -322,17 +324,17 @@ const st = StyleSheet.create({
     color: C.text,
     paddingHorizontal: 12,
     fontFamily: F.bodySemi,
-    fontSize: 16,
+    fontSize: 17,
   },
-  smallBtn: { height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.accent, justifyContent: 'center' },
+  smallBtn: { height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, justifyContent: 'center' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, justifyContent: 'center', maxWidth: '100%' },
   badgeText: { fontFamily: F.bodySemi, fontSize: 13, color: C.text },
   totals: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
-  tabOn: { borderBottomColor: C.accent },
-  tabText: { fontFamily: F.bodySemi, fontSize: 15, color: C.muted },
+  tabOn: { borderBottomColor: C.text },
+  tabText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
   tabTextOn: { color: C.text },
   empty: { backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 16, gap: 12 },
   mapBox: { height: 380, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.border },

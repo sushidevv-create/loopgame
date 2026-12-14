@@ -283,6 +283,11 @@ def main():
             shot(page, "09-onb-location", "Allow location")
             page.get_by_role("button", name="Allow location").click()
             shot(page, "10-after-onboarding", "Home", settle=3)
+            # Tab bar is for navigation only: four tabs, and Record is a separate button.
+            for t in ("Home", "Map", "Clubs", "You"):
+                assert page.get_by_role("tab", name=t, exact=True).count() == 1, t
+            assert page.get_by_role("tab", name="Record").count() == 0
+            assert page.get_by_role("button", name="Record", exact=True).count() >= 1
             print("  profile after onboarding:", b.profile, "clubs:", [c["name"] for c in b.clubs])
             print("  url after onboarding:", page.url)
             ctx.close()
@@ -322,9 +327,11 @@ def main():
             ctx, page, name = new_page(browser, b, first_capture_done=False)
             name[0] = "ride"
             page.goto(BASE + "/map")
-            page.get_by_text("Start ride").wait_for(timeout=20000)
+            # Record sits beside the tab bar (not in it); it opens the Record screen, then Start.
+            page.get_by_role("button", name="Record", exact=True).last.wait_for(timeout=20000)
             time.sleep(2)
-            page.get_by_text("Start ride").click()
+            page.get_by_role("button", name="Record", exact=True).last.click()
+            page.get_by_role("button", name="Start Bike").click()
             page.get_by_text("Recording, Bike", exact=True).wait_for(timeout=20000)
             # ride a small loop: ~15 m steps every 1.2 s
             import math

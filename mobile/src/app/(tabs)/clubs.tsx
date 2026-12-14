@@ -40,7 +40,7 @@ const st = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 16, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
-  tabOn: { borderBottomColor: C.accent },
-  tabText: { fontFamily: F.bodySemi, fontSize: 15, color: C.muted },
+  tabOn: { borderBottomColor: C.text },
+  tabText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
   tabTextOn: { color: C.text },
 });

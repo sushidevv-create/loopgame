@@ -110,7 +110,7 @@ def main():
         page.get_by_text("Record your first ride").wait_for(timeout=30000)
         shot(page, "demo-1b-home-empty", settle=1)
         page.goto(BASE + "/map")
-        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
+        page.get_by_text("Your rank today").first.wait_for(timeout=30000)
         time.sleep(14)  # rivals seed + software-rendered map
         shot(page, "demo-2-map", settle=1)
 
@@ -140,7 +140,7 @@ def main():
         assert page.get_by_label("Map of this ride").count() >= 1
         shot(page, "demo-5-activity", settle=1)
         page.goto(BASE + "/map")
-        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
+        page.get_by_text("Your rank today").first.wait_for(timeout=20000)
         time.sleep(8)
         shot(page, "demo-5-map-after", settle=1)
 
@@ -155,7 +155,7 @@ def main():
         page.get_by_role("button", name="Finish").click()
         page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) walk$")).first.wait_for(timeout=20000)
         page.goto(BASE + "/map")
-        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=20000)
+        page.get_by_text("Your rank today").first.wait_for(timeout=20000)
         time.sleep(4)
         foot_card = page.get_by_text("Your rank today").first.inner_text()
         print("foot card:", foot_card)
@@ -164,13 +164,14 @@ def main():
         page.goto(BASE + "/")
         page.get_by_label(re.compile(r"ride, [\d.]+ km")).first.wait_for(timeout=20000)
         shot(page, "demo-5d-home-feed", settle=1)
-        page.get_by_role("button", name="Record", exact=True).click()
+        page.get_by_role("button", name="Record", exact=True).last.click()
         page.get_by_role("button", name=re.compile(r"^Start (Bike|On foot)$")).wait_for(timeout=20000)
         shot(page, "demo-5e-record", settle=2)
 
         # 4. Leaderboards (on foot, then bike), in the Clubs tab.
         page.goto(BASE + "/clubs")
-        time.sleep(3)
+        page.get_by_role("tab", name="My clubs").wait_for(timeout=20000)
+        time.sleep(2)
         shot(page, "demo-6-leaders-today")
         page.get_by_text("Season").click()
         shot(page, "demo-7-leaders-season")
@@ -223,10 +224,14 @@ def main():
                 break
             time.sleep(10)
         print("home feed cards (yours + club-mates):", cards)
+        if cards <= 2:
+            shot(page, "demo-FAIL-home-feed", settle=1)
+            print(page.evaluate("JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('loop.demo.v5')||'{}')))"))
+            print(page.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('loop.demo.v5')||'{}');return JSON.stringify({feed:(s.feed||[]).map(f=>f.user_id),clubs:(s.clubs||[]).map(c=>[c.name,c.members.map(m=>m.id)])})})()"))
         assert cards > 2, "club-mates' activities show on Home"
         shot(page, "demo-5f-home-clubmates", settle=2)
         page.goto(BASE + "/map")
-        page.get_by_role("button", name=re.compile(r"^Start ")).wait_for(timeout=30000)
+        page.get_by_text("Your rank today").first.wait_for(timeout=30000)
         time.sleep(6)
         shot(page, "demo-10-after-reload")
         page.goto(BASE + "/profile")

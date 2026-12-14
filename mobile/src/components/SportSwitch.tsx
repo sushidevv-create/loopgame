@@ -34,6 +34,6 @@ const st = StyleSheet.create({
   wrap: { flexDirection: 'row', backgroundColor: C.overlay, borderRadius: 999, borderWidth: 1, borderColor: C.border, padding: 3, alignSelf: 'flex-start' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 44, borderRadius: 999 },
   compact: { minHeight: 44, paddingHorizontal: 12 },
-  on: { backgroundColor: C.accent },
-  label: { fontFamily: F.bodySemi, fontSize: 14 },
+  on: { backgroundColor: C.action },
+  label: { fontFamily: F.bodySemi, fontSize: 17 },
 });

@@ -61,7 +61,7 @@ export default function ActivityScreen() {
           <>
             <TrailThumb points={trail} height={280} color={ride.color} />
             {!trail ? <Muted>No map for this activity: it was too short to share, or it was recorded on another phone.</Muted> : null}
-            {trail && ride.user_id !== me ? <Muted style={{ fontSize: 12 }}>The first and last 200 m are left off to protect where riders start and finish.</Muted> : null}
+            {trail && ride.user_id !== me ? <Muted style={{ fontSize: 13 }}>The first and last 200 m are left off to protect where riders start and finish.</Muted> : null}
             <View style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {ride.sport === 'foot' ? <FootIcon size={16} color={C.muted} /> : <BikeIcon size={16} color={C.muted} />}
@@ -94,8 +94,8 @@ export default function ActivityScreen() {
 function Cell({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
   return (
     <View style={st.cell}>
-      <Muted style={{ fontSize: 12 }}>{label}</Muted>
-      <Body style={{ fontFamily: F.display, fontSize: 24, color: accent ? C.accent : C.text }}>
+      <Muted style={{ fontSize: 13 }}>{label}</Muted>
+      <Body style={{ fontFamily: F.display, fontSize: 24, color: C.text }}>
         {value}
         {unit ? <Body style={{ fontSize: 13, color: C.muted }}> {unit}</Body> : null}
       </Body>

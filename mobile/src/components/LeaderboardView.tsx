@@ -18,6 +18,7 @@ import { useUserId } from '../lib/auth';
 import { useSport } from '../lib/sport';
 import { currentPosition } from '../lib/location';
 import { C, F } from '../lib/theme';
+import { useTabBarSpace } from './TabBar';
 
 type Period = 'today' | 'season';
 /** A club id, or one of the open scopes. */
@@ -29,6 +30,7 @@ type Row = { key: string; rank: number; name: string; color: string; sub: string
  * club's page with `clubId` (then it stays on that club and hides the scope chips).
  */
 export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
+  const barSpace = useTabBarSpace();
   const me = useUserId();
   const { sport } = useSport();
   const countdown = useRoundCountdown();
@@ -141,16 +143,16 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
               <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Body numberOfLines={1} style={{ fontFamily: F.bodySemi, fontSize: 15 }}>
+              <Body numberOfLines={1} style={{ fontFamily: F.bodySemi, fontSize: 17 }}>
                 {item.name}
               </Body>
               <Muted numberOfLines={1}>{item.sub}</Muted>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Display style={{ fontSize: 15 }}>{item.value}</Display>
-              <Muted style={{ fontSize: 11 }}>{item.valueLabel}</Muted>
+              <Display style={{ fontSize: 17 }}>{item.value}</Display>
+              <Muted style={{ fontSize: 13 }}>{item.valueLabel}</Muted>
             </View>
-            {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.accent : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
+            {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.text : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
           </View>
   );
 
@@ -210,8 +212,8 @@ export function LeaderboardView({ clubId }: { clubId?: string } = {}) {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.key}
-        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24, maxWidth: 640, width: '100%', alignSelf: 'center' }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
+        contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: clubId ? 24 : barSpace + 16, maxWidth: 640, width: '100%', alignSelf: 'center' }}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.textSoft} />}
         ListEmptyComponent={
           !loading ? (
             <View style={{ alignItems: 'center', marginTop: 48, paddingHorizontal: 24, gap: 12 }}>
@@ -240,18 +242,18 @@ const st = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   chip: { paddingHorizontal: 14, height: 38, borderRadius: 999, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, justifyContent: 'center', maxWidth: 220 },
-  chipOn: { backgroundColor: C.accent, borderColor: C.accent },
+  chipOn: { backgroundColor: C.action, borderColor: C.action },
   chipText: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
   segment: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   segBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: C.text },
-  segText: { fontFamily: F.bodySemi, fontSize: 14, color: C.muted },
+  segText: { fontFamily: F.bodySemi, fontSize: 17, color: C.muted },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border },
   pinned: { borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg, paddingHorizontal: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },
   itemMe: { backgroundColor: C.accentSoft, borderLeftWidth: 3, borderLeftColor: C.accent, borderBottomColor: C.border },
-  rank: { width: 26, fontFamily: F.display, fontSize: 16 },
+  rank: { width: 26, fontFamily: F.display, fontSize: 17 },
   avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: F.bodyBold, fontSize: 13, color: C.accentInk },
-  pts: { width: 48, textAlign: 'right', fontFamily: F.display, fontSize: 14 },
+  pts: { width: 48, textAlign: 'right', fontFamily: F.display, fontSize: 17 },
   clubCta: { marginTop: 16, marginHorizontal: 8, padding: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 4 },
 });

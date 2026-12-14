@@ -22,6 +22,7 @@ import { saveTrail } from '../lib/trails';
 import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
 import { C, F, GAME } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
+import { Glass } from '../components/Glass';
 
 type Phase = 'starting' | 'riding' | 'paused' | 'finishing' | 'error';
 type ToastMsg = { id: number; title: string; detail?: string; kind: 'good' | 'warn' };
@@ -445,7 +446,7 @@ export default function RideScreen() {
         </Pressable>
       ) : null}
 
-      <View style={st.sheet}>
+      <Glass style={st.sheet}>
         <View style={st.sheetInner}>
           {hint ? (
             <>
@@ -473,7 +474,7 @@ export default function RideScreen() {
             <BigStat label="Distance" value={km(distance)} unit="km" />
             <BigStat label={sport === 'bike' ? 'Hexes this ride' : 'Hexes so far'} value={`+${hexes}`} accent />
           </View>
-          <Muted style={{ textAlign: 'center', fontSize: 12 }}>{speedKmh.toFixed(1)} km/h</Muted>
+          <Muted style={{ textAlign: 'center', fontSize: 13 }}>{speedKmh.toFixed(1)} km/h</Muted>
           <View style={st.controls}>
             <Pressable
               accessibilityRole="button"
@@ -495,7 +496,7 @@ export default function RideScreen() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </Glass>
 
       {celebrate != null ? (
         <View style={st.celebrate}>
@@ -517,11 +518,11 @@ export default function RideScreen() {
 function BigStat({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Display style={{ fontSize: 30, color: accent ? C.accent : C.text, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+      <Display style={{ fontSize: 30, color: C.text, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
         {value}
-        {unit ? <Text style={{ fontSize: 14, fontFamily: F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
+        {unit ? <Text style={{ fontSize: 17, fontFamily: F.bodyMedium, color: C.muted }}> {unit}</Text> : null}
       </Display>
-      <Muted style={{ fontSize: 12 }}>{label}</Muted>
+      <Muted style={{ fontSize: 13 }}>{label}</Muted>
     </View>
   );
 }
@@ -534,13 +535,13 @@ const st = StyleSheet.create({
   controls: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 4 },
   roundBtn: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, borderColor: C.border, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
   finishBtn: { backgroundColor: C.accent, borderColor: C.accent },
-  roundText: { fontFamily: F.bodyBold, fontSize: 14, color: C.text },
+  roundText: { fontFamily: F.bodyBold, fontSize: 17, color: C.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
   status: { fontFamily: F.bodySemi, fontSize: 13 },
   warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#2A1A12', borderWidth: 1, borderColor: '#6B3A1E' },
   warnBtn: { backgroundColor: '#FF8A4C', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, minHeight: 36, justifyContent: 'center' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  sheetInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 34, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  sheet: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 28 },
+  sheetInner: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 26, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
   track: { height: 8, borderRadius: 999, backgroundColor: C.border, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: C.accent, borderRadius: 999 },
   locate: {

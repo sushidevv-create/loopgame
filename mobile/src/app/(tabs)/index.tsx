@@ -10,8 +10,10 @@ import { useUserId } from '../../lib/auth';
 import { C } from '../../lib/theme';
 import { loadTrails, previewTrail } from '../../lib/trails';
 import type { LatLng } from '../../lib/types';
+import { useTabBarSpace } from '../../components/TabBar';
 
 export default function HomeScreen() {
+  const barSpace = useTabBarSpace();
   const me = useUserId();
   const [rides, setRides] = useState<FeedItem[] | null>(null);
   const [trails, setTrails] = useState<Record<string, LatLng[]>>({});
@@ -41,7 +43,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView
-        contentContainerStyle={st.list}
+        contentContainerStyle={[st.list, { paddingBottom: barSpace + 16 }]}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}
       >
         <Display style={{ fontSize: 28, letterSpacing: -0.5 }}>Home</Display>
@@ -51,7 +53,7 @@ export default function HomeScreen() {
             <Body style={{ color: C.textSoft }}>
               Every hexagon you pass through becomes yours today. Close a loop to take everything inside.
             </Body>
-            <Button label="Record" onPress={() => router.push('/record')} />
+            <Button label="Record" variant="record" onPress={() => router.push('/record')} />
           </View>
         ) : null}
         {rides?.map((r) => (

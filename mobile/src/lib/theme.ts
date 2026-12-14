@@ -15,6 +15,12 @@ export const C = {
   toastBorder: '#4A5A1A',
   danger: '#FF6B6B',
   neutralAvatar: '#3A414D',
+  /** Neutral fill for ordinary buttons and selected chips. Lime is kept for Record/Start, territory and live status. */
+  action: '#F2F4F7',
+  actionInk: '#0E1116',
+  /** Tint laid over the blur on floating bars, and their hairline edge. */
+  glass: 'rgba(21,25,34,0.78)',
+  glassEdge: 'rgba(255,255,255,0.10)',
 };
 
 export const F = {
@@ -25,6 +31,9 @@ export const F = {
   bodySemi: 'Inter_600SemiBold',
   bodyBold: 'Inter_700Bold',
 };
+
+/** Type sizes: 17 body (Apple's default), 13 labels. */
+export const T = { body: 17, label: 13, small: 13 };
 
 /** Territory colours riders can pick. */
 export const PALETTE = [

@@ -67,7 +67,7 @@ export function JoinClubs({ refreshKey }: Props) {
             <Text style={st.initialText}>{c.name.charAt(0).toUpperCase()}</Text>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Display style={{ fontSize: 16 }} numberOfLines={1}>
+            <Display style={{ fontSize: 17 }} numberOfLines={1}>
               {c.name}
             </Display>
             <Muted>
@@ -94,11 +94,11 @@ const st = StyleSheet.create({
   title: { fontFamily: F.bodySemi, fontSize: 13, color: C.textSoft },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   initial: { width: 40, height: 40, borderRadius: 10, backgroundColor: C.bg, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  initialText: { fontFamily: F.display, fontSize: 18, color: C.accent },
-  btn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontFamily: F.bodyBold, fontSize: 14, color: C.accentInk },
+  initialText: { fontFamily: F.display, fontSize: 18, color: C.text },
+  btn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontFamily: F.bodyBold, fontSize: 17, color: C.accentInk },
   btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.border },
-  btnGhostText: { fontFamily: F.bodySemi, fontSize: 14, color: C.textSoft },
+  btnGhostText: { fontFamily: F.bodySemi, fontSize: 17, color: C.textSoft },
   input: {
     height: 44,
     borderRadius: 12,
@@ -108,6 +108,6 @@ const st = StyleSheet.create({
     borderColor: C.border,
     color: C.text,
     fontFamily: F.body,
-    fontSize: 15,
+    fontSize: 17,
   },
 });

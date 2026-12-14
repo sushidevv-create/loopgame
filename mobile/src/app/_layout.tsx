@@ -41,7 +41,7 @@ function usePendingInvite(ready: boolean) {
       try {
         const club = await joinClub(code);
         notify(`Welcome to ${club.name}`, 'You’re on the club leaderboard now. Ride a loop to get on the board.');
-        router.navigate('/leaderboard');
+        router.navigate('/clubs');
       } catch (e) {
         notify('Couldn’t join the club', e instanceof Error ? e.message : String(e));
       }
@@ -59,7 +59,7 @@ function Root() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center' }}>
-        <ActivityIndicator color={C.accent} />
+        <ActivityIndicator color={C.textSoft} />
       </View>
     );
   }

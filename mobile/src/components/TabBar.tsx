@@ -1,0 +1,79 @@
+import { router, type Tabs } from 'expo-router';
+import type { ComponentProps, ReactElement } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { C, F } from '../lib/theme';
+import { Glass } from './Glass';
+import { HomeIcon, MapIcon, UserIcon, UsersIcon } from './Icons';
+
+type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+const ICONS: Record<string, (p: { color: string }) => ReactElement> = {
+  index: HomeIcon,
+  map: MapIcon,
+  clubs: UsersIcon,
+  profile: UserIcon,
+};
+
+/** Height the floating bar takes above the home indicator; lists pad their bottom by this. */
+export const TAB_BAR_SPACE = 88;
+
+export function useTabBarSpace() {
+  return useSafeAreaInsets().bottom + TAB_BAR_SPACE;
+}
+
+/**
+ * Floating glass tab bar for navigation (Home, Map, Clubs, You), with the Record action as a
+ * separate lime button beside it — a tab bar is for moving around, not for actions.
+ */
+export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[st.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]} pointerEvents="box-none">
+      <View style={st.row} pointerEvents="box-none">
+        <Glass style={st.bar}>
+          {state.routes.map((route, i) => {
+            const Icon = ICONS[route.name];
+            if (!Icon) return null;
+            const focused = state.index === i;
+            const label = descriptors[route.key].options.title ?? route.name;
+            const color = focused ? C.accent : C.muted;
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                accessibilityLabel={label}
+                onPress={() => navigateToTab(route.key)}
+                style={st.tab}
+              >
+                <Icon color={color} />
+                <Text style={[st.label, { color: focused ? C.text : C.muted }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </Glass>
+        <Pressable accessibilityRole="button" accessibilityLabel="Record" onPress={() => router.push('/record')} style={({ pressed }) => [st.record, pressed && { opacity: 0.85 }]}>
+          <View style={st.recordDot} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  bar: { flex: 1, flexDirection: 'row', height: 64, borderRadius: 32, paddingHorizontal: 6 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
+  label: { fontFamily: F.bodySemi, fontSize: 11 },
+  record: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: C.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recordDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.accentInk },
+});

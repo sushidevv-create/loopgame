@@ -20,7 +20,7 @@ export default function Join() {
       if (session && profile?.onboarded) {
         try {
           await joinClub(code);
-          router.replace('/leaderboard');
+          router.replace('/clubs');
         } catch (e) {
           setError(e instanceof Error ? e.message : String(e));
         }
@@ -40,7 +40,7 @@ export default function Join() {
           <Button label="Go to the map" onPress={() => router.replace('/')} />
         </>
       ) : (
-        <ActivityIndicator color={C.accent} />
+        <ActivityIndicator color={C.textSoft} />
       )}
     </View>
   );

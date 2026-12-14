@@ -82,7 +82,7 @@ export default function Onboarding() {
       <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
         <View style={st.dots} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
           {STEPS.map((s, i) => (
-            <View key={s} style={[st.dot, i <= index && { backgroundColor: C.accent }]} />
+            <View key={s} style={[st.dot, i <= index && { backgroundColor: C.text }]} />
           ))}
         </View>
 
@@ -144,9 +144,9 @@ export default function Onboarding() {
         {step === 'score' ? (
           <Section title="Hold it till midnight" text="The map resets every night at 00:00 UTC. Whoever holds the most hexagons then wins the day.">
             <View style={st.card}>
-              <Row icon={<ClockIcon size={20} color={C.accent} />} text="One round per day, same rules for everyone." />
-              <Row icon={<TrophyIcon size={20} color={C.accent} />} text={`Top 10 each day score ${POINTS.slice(0, 3).join(', ')} … ${POINTS[9]} points toward the monthly season.`} />
-              <Row icon={<BikeIcon size={20} color={C.accent} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count — ride smart, not just far.`} />
+              <Row icon={<ClockIcon size={20} color={C.textSoft} />} text="One round per day, same rules for everyone." />
+              <Row icon={<TrophyIcon size={20} color={C.textSoft} />} text={`Top 10 each day score ${POINTS.slice(0, 3).join(', ')} … ${POINTS[9]} points toward the monthly season.`} />
+              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text={`Loops bigger than ${GAME.maxAreaKm2} km² don’t count — ride smart, not just far.`} />
             </View>
             <Button label="Next" onPress={next} />
           </Section>
@@ -155,9 +155,9 @@ export default function Onboarding() {
         {step === 'setup' ? (
           <Section title="Before you start" text="LOOP records while it’s open on screen. Bike and On foot are separate games, each with its own map — switch at the top of the map.">
             <View style={st.card}>
-              <Row icon={<BikeIcon size={20} color={C.accent} />} text="On the bike, use a handlebar mount. On foot, an armband or pocket works." />
+              <Row icon={<BikeIcon size={20} color={C.textSoft} />} text="On the bike, use a handlebar mount. On foot, an armband or pocket works." />
               <Row
-                icon={<LocateIcon size={20} color={C.accent} />}
+                icon={<LocateIcon size={20} color={C.textSoft} />}
                 text={
                   Platform.OS === 'web'
                     ? 'Keep this page open with the screen on. If your screen locks, recording pauses.'
@@ -165,7 +165,7 @@ export default function Onboarding() {
                 }
               />
               {Platform.OS === 'web' ? (
-                <Row icon={<ClockIcon size={20} color={C.accent} />} text="If the screen still dims, set Auto-Lock to Never while you’re out (iPhone: Settings → Display & Brightness)." />
+                <Row icon={<ClockIcon size={20} color={C.textSoft} />} text="If the screen still dims, set Auto-Lock to Never while you’re out (iPhone: Settings → Display & Brightness)." />
               ) : null}
             </View>
             <Button label="Next" onPress={next} />
@@ -193,7 +193,7 @@ function Section({ title, text, children }: { title: string; text: string; child
     <View style={{ gap: 16 }}>
       <View style={{ gap: 8 }}>
         <Display style={{ fontSize: 28, letterSpacing: -0.5 }}>{title}</Display>
-        <Body style={{ color: C.textSoft, fontSize: 16, lineHeight: 23 }}>{text}</Body>
+        <Body style={{ color: C.textSoft, fontSize: 17, lineHeight: 23 }}>{text}</Body>
       </View>
       {children}
     </View>
@@ -204,7 +204,7 @@ function Row({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
       <View style={{ paddingTop: 1 }}>{icon}</View>
-      <Text style={{ flex: 1, fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.text }}>{text}</Text>
+      <Text style={{ flex: 1, fontFamily: F.body, fontSize: 17, lineHeight: 21, color: C.text }}>{text}</Text>
     </View>
   );
 }

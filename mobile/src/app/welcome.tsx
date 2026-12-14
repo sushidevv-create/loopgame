@@ -91,7 +91,7 @@ const st = StyleSheet.create({
   wrap: { flexGrow: 1, padding: 24, paddingTop: 40, gap: 28, justifyContent: 'space-between', maxWidth: 520, width: '100%', alignSelf: 'center' },
   scene: { alignItems: 'center', paddingVertical: 8 },
   alt: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
-  altText: { color: C.textSoft, fontFamily: F.bodyMedium, fontSize: 15, textDecorationLine: 'underline' },
+  altText: { color: C.textSoft, fontFamily: F.bodyMedium, fontSize: 17, textDecorationLine: 'underline' },
   invite: {
     padding: 16,
     borderRadius: 16,

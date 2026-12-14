@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap, type GameMapHandle } from '../../components/GameMap';
-import { BikeIcon, ClockIcon, FootIcon, LocateIcon } from '../../components/Icons';
+import { ClockIcon, LocateIcon } from '../../components/Icons';
+import { useTabBarSpace } from '../../components/TabBar';
 import { SportSwitch } from '../../components/SportSwitch';
 import { Body, Button, Card, Display, Dot, Muted, Pill } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
@@ -12,7 +13,7 @@ import { useHexes } from '../../hooks/useHexes';
 import { getMyToday, getTodayLeaderboard, type LeaderRow, type MyToday } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
-import { SPORT_VERB, useSport } from '../../lib/sport';
+import { useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
 import { FIRST_CAPTURE_KEY, INSTALL_HIDDEN_KEY, LOCATION_OK_KEY } from '../../lib/flags';
 import { InstallCard } from '../../components/InstallCard';
@@ -101,7 +102,7 @@ export default function MapScreen() {
 
 
 
-  const sportIcon = sport === 'bike' ? <BikeIcon color={C.accentInk} /> : <FootIcon color={C.accentInk} />;
+  const barSpace = useTabBarSpace();
 
   const tip =
     location === 'blocked'
@@ -112,7 +113,7 @@ export default function MapScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={225} />
+      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={barSpace + 80} />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
         <View style={st.row}>
@@ -138,8 +139,8 @@ export default function MapScreen() {
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Muted>You hold</Muted>
-            <Display style={{ fontSize: 26, color: C.accent }}>
-              {mine?.hexes ?? 0} <Text style={[st.unit, { color: C.accent }]}>hexes</Text>
+            <Display style={{ fontSize: 26 }}>
+              {mine?.hexes ?? 0} <Text style={st.unit}>hexes</Text>
             </Display>
           </View>
         </Card>
@@ -148,12 +149,12 @@ export default function MapScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Pill style={st.chip}>
               <Dot color={C.accent} />
-              <Body style={{ fontSize: 12 }}>You</Body>
+              <Body style={{ fontSize: 13 }}>You</Body>
             </Pill>
             {rivals.map((r) => (
               <Pill key={r.user_id} style={st.chip}>
                 <Dot color={r.color} />
-                <Body style={{ fontSize: 12 }}>
+                <Body style={{ fontSize: 13 }}>
                   {r.username} {r.hexes}
                 </Body>
               </Pill>
@@ -172,7 +173,7 @@ export default function MapScreen() {
         ) : null}
       </SafeAreaView>
 
-      <View style={st.bottom} pointerEvents="box-none">
+      <View style={[st.bottom, { paddingBottom: barSpace + 8 }]} pointerEvents="box-none">
         {firstGoal ? (
           <View style={st.goal}>
             <Body style={{ fontFamily: F.display, fontSize: 18 }}>Take your first hexagons</Body>
@@ -184,7 +185,7 @@ export default function MapScreen() {
         <View style={[st.row, { alignItems: 'flex-end' }]} pointerEvents="box-none">
           {!firstGoal ? (
             <Pill style={{ flexShrink: 1 }}>
-              <Body style={{ fontSize: 12, color: C.textSoft }}>{tip}</Body>
+              <Body style={{ fontSize: 13, color: C.textSoft }}>{tip}</Body>
             </Pill>
           ) : (
             <View />
@@ -194,7 +195,6 @@ export default function MapScreen() {
           </Pressable>
         </View>
         {showInstall && !firstGoal ? <InstallCard onDismiss={hideInstall} /> : null}
-        <Button label={SPORT_VERB[sport].start} icon={sportIcon} onPress={() => router.push({ pathname: '/ride', params: { sport } })} />
       </View>
     </View>
   );
@@ -204,7 +204,7 @@ const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingTop: 8, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  unit: { fontSize: 14, fontFamily: F.bodyMedium, color: C.muted },
+  unit: { fontSize: 17, fontFamily: F.bodyMedium, color: C.muted },
   chip: { paddingVertical: 5, paddingHorizontal: 10, borderWidth: 0 },
   round: {
     width: 44,

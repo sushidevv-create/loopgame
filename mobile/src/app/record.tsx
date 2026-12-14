@@ -109,8 +109,8 @@ const st = StyleSheet.create({
   },
   pills: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   pill: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pillOn: { backgroundColor: C.accent, borderColor: C.accent },
-  pillText: { fontFamily: F.bodySemi, fontSize: 15, color: C.text },
+  pillOn: { backgroundColor: C.action, borderColor: C.action },
+  pillText: { fontFamily: F.bodySemi, fontSize: 17, color: C.text },
   go: { width: 96, height: 96, borderRadius: 48, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   goText: { fontFamily: F.display, fontSize: 22, color: C.accentInk },
 });
