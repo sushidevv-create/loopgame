@@ -3,7 +3,7 @@
 // POST { action: "start", sport?: "bike" | "foot" }  → { rideId }  (bike and on-foot are separate maps)
 // POST { action: "points", rideId, points: [...] } → live ride update + captures
 // POST { action: "finish", rideId }                → ride summary
-// POST { action: "import", file: { name, text | base64 }, sport? } → capture from a ride file (today's round only);
+// POST { action: "import", ... } → switched off (410): files can be faked. importRide() below is unused for now;
 //      the file's own activity type wins over `sport`
 //      (.gpx, .tcx, .fit, Garmin .zip, .gz; the older { gpx } body is still accepted)
 // POST { action: "feedback", message, context }    → stores rider feedback, files a GitHub issue if configured
@@ -494,7 +494,9 @@ Deno.serve(async (req) => {
       case "finish":
         return json(await finishRide(db, user.id, body));
       case "import":
-        return json(await importRide(db, user.id, body));
+        // Switched off: an uploaded file can't prove someone walked it. (Kept in code in case it
+        // comes back with checks, e.g. only from trusted services.)
+        return json({ error: "Importing walks is switched off. Record them live in LOOP." }, 410);
       case "feedback":
         return json(await submitFeedback(db, user.id, body));
       default:

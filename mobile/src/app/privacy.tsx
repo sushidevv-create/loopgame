@@ -7,7 +7,7 @@ import { C, F } from '../lib/theme';
 
 /** Where players can write about their data. */
 export const PRIVACY_CONTACT = 'devwenn7@gmail.com';
-const UPDATED = '14 December 2026';
+const UPDATED = '16 December 2026';
 
 const SECTIONS: { title: string; body: string[] }[] = [
   {
@@ -24,7 +24,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: 'What other players see',
     body: [
       'Your name and colour, on the map, leaderboards and search.',
-      'The hexagons you hold today, on the map. That shows roughly where you walked today, so start and finish away from home if that matters to you.',
+      'The hexagons you hold today, on the map. Others see the ones you take once your walk ends, never while you’re walking. They still show roughly where you walked today, so start and finish away from home if that matters to you.',
       'If your profile is private (the default), only followers you approve see your walks. If it’s public, anyone signed in can.',
       'On activity cards, others see a simplified shape of a walk with the first and last 200 m cut off. Your full GPS trace is only shown to you.',
     ],

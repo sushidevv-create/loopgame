@@ -74,6 +74,9 @@ test("signed-in riders can use the game functions", async () => {
 
 test("riders can only edit their own name, colour and onboarding flag", async () => {
   const db = await setup();
+  // Onboarding needs a year of birth first (the age check can't be skipped).
+  await assert.rejects(as(db, "authenticated", A, `update profiles set username='anna', onboarded=true where id='${A}'`), /year you were born/);
+  await as(db, "authenticated", A, "select set_birth_year(1990)");
   assert.equal((await as(db, "authenticated", A, `update profiles set username='anna', onboarded=true where id='${A}' returning id`)).length, 1);
   assert.equal((await as(db, "authenticated", A, `update profiles set username='hijack' where id='${B}' returning id`)).length, 0);
   await denied(as(db, "authenticated", A, `update profiles set created_at=now() where id='${A}'`));
@@ -342,4 +345,29 @@ test("safety: age check, block, report and delete account", async () => {
   assert.equal((await db.query(`select count(*)::int as n from profiles where id = '${B}'`)).rows[0].n, 0);
   assert.equal((await db.query(`select count(*)::int as n from rides where user_id = '${B}'`)).rows[0].n, 0);
   await denied(as(db, "anon", "", "select delete_my_account()"));
+});
+
+test("privacy: birth years are hidden and walks in progress can't be followed", async () => {
+  const db = await setup();
+  await db.exec(`update profiles set birth_year = 2010 where id = '${B}'`);
+  // Other columns are readable, birth_year is not (for anyone, including yourself via the table).
+  assert.equal((await as(db, "authenticated", A, `select username, color, is_private from profiles where id = '${B}'`)).length, 1);
+  await denied(as(db, "authenticated", A, "select birth_year from profiles"));
+  await denied(as(db, "authenticated", A, "select * from profiles"));
+  // B is walking: B sees their new hexes, A doesn't. When the walk ends, A does.
+  await db.exec(`insert into rides (user_id, status, sport) values ('${B}', 'active', 'foot');
+    insert into hex_ownership (round_date, sport, h3, owner, lat, lng, boundary)
+    select today_utc(), 'foot', 'w' || g, '${B}', 52.37, 4.90, '[]' from generate_series(1, 3) g;`);
+  const seen = async (who) => (await as(db, "authenticated", who, "select * from get_hexes(52, 4, 53, 5, 'foot')")).length;
+  assert.equal(await seen(B), 3);
+  assert.equal(await seen(A), 0);
+  assert.equal((await as(db, "authenticated", A, "select * from hex_ownership where owner = '${B}'".replace("${B}", B))).length, 0);
+  // private.walkers_now() works inside the database (the policy needs it), but the `private`
+  // schema isn't exposed by the API, so players can't ask it who is walking. Visitors can't use it at all.
+  await denied(as(db, "anon", "", "select * from private.walkers_now()"));
+  await db.exec(`update rides set status = 'finished', ended_at = now() where user_id = '${B}'`);
+  assert.equal(await seen(A), 3);
+  // A walk the app never finished stops hiding after 6 hours.
+  await db.exec(`insert into rides (user_id, status, sport, started_at) values ('${B}', 'active', 'foot', now() - interval '7 hours')`);
+  assert.equal(await seen(A), 3);
 });
