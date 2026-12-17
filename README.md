@@ -18,7 +18,7 @@ for now; Strava Connect is planned instead (see ROADMAP.md).
 ```
 mobile/                 Expo app (React Native + web). Deployed to Vercel as the website.
 supabase/migrations/    Database: tables, permissions, leaderboards, followers, daily points job
-supabase/functions/     `ride` server function: live rides, file imports, feedback → GitHub issues
+supabase/functions/     `ride` server function: live walks and feedback (file import is switched off)
 supabase/tests/         Capture engine, file formats and database permission tests
 tools/browser-check/    Headless-Chrome screen checks against a fake backend
 .github/workflows/      CI on every PR; one-click server-function deploy
@@ -74,14 +74,11 @@ Everything here happens in your own accounts. Keep passwords and tokens out of c
 4. **Deploy.** Every merge to `main` redeploys the site automatically.
 5. Back in Supabase → **Authentication → URL Configuration** → Site URL = your Vercel address.
 
-### 4. Rider feedback → GitHub issues (for the build loop)
+### 4. Player feedback
 
-1. GitHub → **Settings → Developer settings → Fine-grained tokens** → new token, repository access:
-   only `loop`, permissions: **Issues: Read and write**.
-2. Supabase → **Edge Functions → Secrets**: `GITHUB_TOKEN` = that token, `GITHUB_REPO` = `owner/loop`.
-
-Feedback is stored in the database either way; with these secrets each message also becomes an issue labelled
-`rider-feedback`, which the build loop reads (as untrusted text) to decide what to improve.
+Feedback from the app is stored only in the `feedback` table: read it in Supabase → **Table editor → feedback**.
+It is never posted to GitHub (the repo is public). If an old `GITHUB_TOKEN` secret is still set in
+Supabase → Edge Functions → Secrets, delete it: nothing uses it any more.
 
 ### 5. Check it on your phone
 
