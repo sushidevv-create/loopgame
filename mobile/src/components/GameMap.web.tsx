@@ -1,4 +1,5 @@
 // Map in the browser: MapLibre GL with free OpenFreeMap tiles (no key, no usage limits).
+// Credits shown: OpenMapTiles + OpenStreetMap (required); see CREDITS.
 // MapLibre is loaded at runtime from /vendor/maplibre (copied there by scripts/copy-maplibre.mjs),
 // because its module build can't go through the app bundler.
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
@@ -14,6 +15,19 @@ type MapLibre = typeof import('maplibre-gl');
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+
+// Map credits: the OpenStreetMap licence and the OpenMapTiles schema both require these two on
+// screen. The tile host's own name isn't required, so it's left out.
+const CREDITS =
+  '<a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> ' +
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
+
+const withCredits = (_prev: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification => ({
+  ...next,
+  sources: Object.fromEntries(
+    Object.entries(next.sources).map(([id, src]) => [id, 'attribution' in src && src.attribution ? { ...src, attribution: CREDITS } : src]),
+  ) as StyleSpecification['sources'],
+});
 /** How close you must come back to close a loop (matches RULES.closeDistM on the server). */
 const CLOSE_DIST_M = 35;
 
@@ -143,12 +157,21 @@ export function GameMap({
           style: STYLE,
           center: lngLat(initialRegion),
           zoom: zoomFor(initialRegion, box.current.clientWidth || 390),
-          attributionControl: { compact: true },
+          // Added below, after the credits fix, so it reads the fixed text.
+          attributionControl: false,
+          transformStyle: withCredits,
           pitchWithRotate: false,
           dragRotate: false,
         });
         m.touchZoomRotate.disableRotation();
         map.current = m;
+        // Vector sources load their credit from the tile server after the style (TileJSON), which
+        // would bring the host's name back. Replace it before the credits control reads it.
+        m.on('sourcedata', (e: { sourceId?: string }) => {
+          const src = e.sourceId ? (m.getSource(e.sourceId) as { attribution?: string } | undefined) : undefined;
+          if (src?.attribution && src.attribution !== CREDITS) src.attribution = CREDITS;
+        });
+        m.addControl(new ml.AttributionControl({ compact: true }));
 
         const addLayers = () => {
           if (m.getSource('hexes')) return;
@@ -252,7 +275,7 @@ export function GameMap({
           // Dark style unavailable: fall back to the light one once.
           if (!styleLoaded && (m.getStyle() as StyleSpecification | undefined)?.name !== 'Positron') {
             styleLoaded = true;
-            m.setStyle(FALLBACK_STYLE);
+            m.setStyle(FALLBACK_STYLE, { transformStyle: withCredits });
           }
         });
         m.on('moveend', () => cb.current.onRegionChange?.(regionOf(m)));
