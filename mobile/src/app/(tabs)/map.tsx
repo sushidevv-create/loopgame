@@ -103,6 +103,8 @@ export default function MapScreen() {
 
 
   const barSpace = useTabBarSpace();
+  // Height of the bottom cards, so the map's ⓘ credits button sits just above them.
+  const [bottomH, setBottomH] = useState(0);
 
   const tip =
     location === 'blocked'
@@ -113,7 +115,7 @@ export default function MapScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={barSpace + 80} />
+      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={(bottomH || barSpace + 80) + 8} />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
         <View style={st.row} pointerEvents="box-none">
@@ -135,7 +137,7 @@ export default function MapScreen() {
         ) : null}
       </SafeAreaView>
 
-      <View style={[st.bottom, { paddingBottom: barSpace + 4 }]} pointerEvents="box-none">
+      <View style={[st.bottom, { paddingBottom: barSpace + 4 }]} pointerEvents="box-none" onLayout={(e) => setBottomH(e.nativeEvent.layout.height)}>
         {firstGoal ? (
           <View style={st.goal}>
             <Text style={{ ...F.bodyBold, fontSize: 18, color: C.text }}>Take your first hexagons</Text>
