@@ -1,4 +1,5 @@
 // Home: round countdown, your week as a dot chart, then your walks and those of people you follow.
+import { Avatar } from '../../components/Avatar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -59,8 +60,8 @@ export default function HomeScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Find people" onPress={() => router.push('/search')} style={st.find}>
             <UserPlusIcon color={C.text} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.navigate('/profile')} style={[st.me, { backgroundColor: profile?.color ?? C.accent }]}>
-            <Text style={st.meText}>{(profile?.username ?? '?').charAt(0).toUpperCase()}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.navigate('/profile')} style={st.me}>
+            <Avatar id={profile?.id} name={profile?.username ?? '?'} color={profile?.color ?? C.accent} size={44} />
           </Pressable>
         </View>
         <WeekChart rides={(rides ?? []).filter((r) => r.user_id === me)} />
@@ -84,7 +85,7 @@ export default function HomeScreen() {
           <ActivityCard
             key={r.id}
             ride={r}
-            rider={{ name: r.user_id === me ? 'You' : r.username, color: r.color }}
+            rider={{ id: r.user_id, name: r.user_id === me ? 'You' : r.username, color: r.color }}
             trail={trails[r.id] ?? previewTrail(r.preview)}
             stolen={r.stolen}
             onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })}

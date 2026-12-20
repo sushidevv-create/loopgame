@@ -115,7 +115,7 @@ export default function RiderScreen() {
             <ActivityCard
               key={r.id}
               ride={r}
-              rider={{ name: r.username, color: r.color }}
+              rider={{ id: r.user_id, name: r.username, color: r.color }}
               trail={trails[r.id] ?? previewTrail(r.preview)}
               stolen={r.stolen}
               onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })}

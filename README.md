@@ -94,6 +94,9 @@ to your start) and the inside fills with your colour.
 - **Privacy policy:** `/privacy` (works signed out). Use `https://loopgame-public.vercel.app/privacy` in App Store Connect.
 - **Sign in with Apple:** iPhone app only (`lib/appleSignIn.tsx`). Needs the Apple provider switched on in Supabase with the bundle ID `com.loopgame.app` as a client ID.
 - **Colour:** picked on the Start screen and remembered; all your hexes use your current colour.
+- **Profile photo:** tap your picture on the You tab. The app crops it, shrinks it to 512 px and re-saves it as JPEG (which drops any location inside the photo), then uploads it to the public `avatars` storage bucket under your user id. `components/Avatar.tsx` shows photos everywhere, falling back to your first letter.
+- **Hide the start and end of walks:** You → Stats, 0–5 km (200 m by default, `profiles.hide_m`, private). When a walk ends, the `ride` function trims the shared walk shape by that much and marks your hexes near the start and end `hidden`, so other players don't see them (they still count for you and can be taken by walking there).
+- **Appearance:** You → Stats → Automatic / Light / Dark (`lib/theme.ts`, `lib/appearance.ts`). Colours are fixed when the app starts: the website reloads to switch, the iPhone app switches the next time it's opened.
 
 ## Game rules
 

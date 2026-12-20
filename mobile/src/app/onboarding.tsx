@@ -185,7 +185,7 @@ export default function Onboarding() {
             title="Allow location"
             text="LOOP uses your location to draw your trail and capture hexagons. Other players see your territory, never your live position or your routes."
           >
-            {locationNote ? <Body style={{ color: '#FF8A4C' }}>{locationNote}</Body> : null}
+            {locationNote ? <Body style={{ color: C.warn }}>{locationNote}</Body> : null}
             {error ? <Body style={{ color: C.danger }}>{error}</Body> : null}
             <Button label="Allow location" onPress={() => finish(true)} busy={busy} />
             <Button label={locationNote ? 'Continue without location' : 'Not now'} variant="secondary" onPress={() => finish(false)} disabled={busy} />

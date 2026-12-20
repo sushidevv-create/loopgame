@@ -90,6 +90,9 @@ type State = {
   blocks?: string[];
   reports?: { id: string; reason: string; note: string; at: string }[];
   birthYear?: number;
+  hideM?: number;
+  /** Your photo, as a data URL (demo mode keeps it on this device). */
+  avatar?: string | null;
   /** Computer riders' recent activities, for the Home feed. */
   feed?: DemoActivity[];
   feedback: { message: string; context: FeedbackContext; at: string }[];
@@ -743,6 +746,36 @@ export async function reportRider(id: string, reason: string, note: string, also
   s.reports = [{ id, reason, note, at: new Date().toISOString() }, ...(s.reports ?? [])].slice(0, 50);
   await saveNow();
   if (alsoBlock) await blockRider(id);
+}
+
+export async function getMySettings() {
+  const s = await load();
+  return { hide_m: s.hideM ?? 200, avatar_path: s.avatar ?? null };
+}
+
+export async function setHideDistance(m: number) {
+  if (!Number.isFinite(m) || m < 0 || m > 5000) throw new Error('Pick between 0 and 5 km.');
+  const s = await load();
+  s.hideM = Math.round(m);
+  await saveNow();
+}
+
+export async function uploadAvatar(base64: string) {
+  const s = await load();
+  s.avatar = `data:image/jpeg;base64,${base64}`;
+  await saveNow();
+  return s.avatar;
+}
+
+export async function removeAvatar() {
+  const s = await load();
+  s.avatar = null;
+  await saveNow();
+}
+
+export async function getAvatars(ids: string[]) {
+  const s = await load();
+  return Object.fromEntries(ids.map((id) => [id, id === DEMO_ME ? (s.avatar ?? null) : null]));
 }
 
 /** Demo: "deleting" your account starts the demo over on this phone. */

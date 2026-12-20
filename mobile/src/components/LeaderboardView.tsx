@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import { Avatar } from './Avatar';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Body, Display, Muted } from './ui';
@@ -126,9 +127,7 @@ export function LeaderboardView() {
             style={[st.item, item.me && st.itemMe]}
           >
             <Text style={[st.rank, { color: item.rank <= 3 ? C.text : C.muted }]}>{item.rank}</Text>
-            <View style={[st.avatar, { backgroundColor: item.color }]}>
-              <Text style={st.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
-            </View>
+            <Avatar id={item.key} name={item.name} color={item.color} size={32} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Body numberOfLines={1} style={{ ...F.bodySemi, fontSize: 17 }}>
                 {item.name}
@@ -159,7 +158,7 @@ export function LeaderboardView() {
                 onPress={() => setScope(s.id)}
                 style={[st.chip, on && st.chipOn]}
               >
-                <Text style={[st.chipText, on && { color: C.accentInk, ...F.bodyBold }]} numberOfLines={1}>
+                <Text style={[st.chipText, on && { color: C.actionInk, ...F.bodyBold }]} numberOfLines={1}>
                   {s.label}
                 </Text>
               </Pressable>
@@ -176,7 +175,7 @@ export function LeaderboardView() {
               onPress={() => setPeriod(p)}
               style={[st.segBtn, period === p && st.segOn]}
             >
-              <Text style={[st.segText, period === p && { color: C.accentInk, ...F.bodyBold }]}>
+              <Text style={[st.segText, period === p && { color: C.actionInk, ...F.bodyBold }]}>
                 {p === 'today' ? 'Today' : 'Season'}
               </Text>
             </Pressable>
@@ -233,7 +232,7 @@ const st = StyleSheet.create({
   chipText: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
   segment: { flexDirection: 'row', padding: 4, borderRadius: 26, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   segBtn: { flex: 1, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: C.text },
+  segOn: { backgroundColor: C.action },
   segText: { ...F.bodySemi, fontSize: 17, color: C.muted },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border },
   pinned: { borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg, paddingHorizontal: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },

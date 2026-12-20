@@ -18,3 +18,21 @@ export function toBase64(bytes: Uint8Array): string {
   }
   return out;
 }
+
+/** Plain base64 decoder (the reverse of toBase64). */
+export function fromBase64(b64: string): Uint8Array {
+  const clean = b64.replace(/[^A-Za-z0-9+/]/g, '');
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const n =
+      (CHARS.indexOf(clean[i]) << 18) |
+      (CHARS.indexOf(clean[i + 1]) << 12) |
+      ((i + 2 < clean.length ? CHARS.indexOf(clean[i + 2]) : 0) << 6) |
+      (i + 3 < clean.length ? CHARS.indexOf(clean[i + 3]) : 0);
+    out[o++] = (n >> 16) & 255;
+    if (i + 2 < clean.length) out[o++] = (n >> 8) & 255;
+    if (i + 3 < clean.length) out[o++] = n & 255;
+  }
+  return out.slice(0, o);
+}

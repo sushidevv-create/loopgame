@@ -4,7 +4,7 @@ import { useImperativeHandle, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import MapView, { Circle, Polygon, Polyline } from 'react-native-maps';
 import { DARK_MAP_STYLE } from '../lib/mapStyle';
-import { C } from '../lib/theme';
+import { C, SCHEME } from '../lib/theme';
 import type { GameMapProps } from './GameMap.types';
 import { HexLayer } from './HexLayer';
 
@@ -32,8 +32,8 @@ export function GameMap({ ref, hexes, me, initialRegion, onRegionChange, onUserP
       showsMyLocationButton={false}
       showsCompass={false}
       toolbarEnabled={false}
-      userInterfaceStyle="dark"
-      customMapStyle={Platform.OS === 'android' ? DARK_MAP_STYLE : undefined}
+      userInterfaceStyle={SCHEME}
+      customMapStyle={Platform.OS === 'android' && SCHEME === 'dark' ? DARK_MAP_STYLE : undefined}
     >
       <HexLayer hexes={hexes} me={me} />
       {trail && trail.length > 1 ? (

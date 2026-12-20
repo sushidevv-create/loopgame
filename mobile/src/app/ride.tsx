@@ -398,7 +398,7 @@ export default function RideScreen() {
             <Text style={st.status} numberOfLines={1}>
               {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo, ${SPORT_LABEL[sport]}` : `Recording, ${SPORT_LABEL[sport]}`}
             </Text>
-            {offline ? <Muted style={{ color: '#FF8A4C' }}>offline</Muted> : weakGps ? <Muted style={{ color: '#FF8A4C' }}>weak GPS</Muted> : null}
+            {offline ? <Muted style={{ color: C.warn }}>offline</Muted> : weakGps ? <Muted style={{ color: C.warn }}>weak GPS</Muted> : null}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -426,12 +426,12 @@ export default function RideScreen() {
       <View style={st.notes} pointerEvents="box-none">
         {awake.ok === false ? (
           <View style={st.warn}>
-            <AlertIcon size={18} color="#FF8A4C" />
+            <AlertIcon size={18} color={C.warn} />
             <View style={{ flex: 1, gap: 6 }}>
               <Body style={{ fontSize: 14 }}>Your screen may turn off, which pauses recording.</Body>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Pressable accessibilityRole="button" onPress={awake.retry} style={st.warnBtn}>
-                  <Text style={{ ...F.bodyBold, color: C.accentInk, fontSize: 14 }}>Keep screen on</Text>
+                  <Text style={{ ...F.bodyBold, color: C.warnInk, fontSize: 14 }}>Keep screen on</Text>
                 </Pressable>
                 <Muted style={{ flex: 1, minWidth: 140 }}>or set Auto-Lock to Never</Muted>
               </View>
@@ -440,11 +440,11 @@ export default function RideScreen() {
         ) : null}
         {Platform.OS === 'ios' && mode === 'foreground' && !simulated ? (
           <View style={st.warn}>
-            <AlertIcon size={18} color="#FF8A4C" />
+            <AlertIcon size={18} color={C.warn} />
             <View style={{ flex: 1, gap: 6 }}>
               <Body style={{ fontSize: 14 }}>Locking your phone pauses recording. Set LOOP’s location to Always to keep recording.</Body>
               <Pressable accessibilityRole="button" onPress={() => Linking.openSettings()} style={[st.warnBtn, { alignSelf: 'flex-start' }]}>
-                <Text style={{ ...F.bodyBold, color: C.accentInk, fontSize: 14 }}>Open Settings</Text>
+                <Text style={{ ...F.bodyBold, color: C.warnInk, fontSize: 14 }}>Open Settings</Text>
               </Pressable>
             </View>
           </View>
@@ -508,7 +508,7 @@ export default function RideScreen() {
         <View style={st.celebrate}>
           <View style={st.celebrateCard}>
             <HexScene variant="capture" width={260} />
-            <Display style={{ fontSize: 40, color: C.accent }}>+{celebrate} hexes</Display>
+            <Display style={{ fontSize: 40, color: C.accentText }}>+{celebrate} hexes</Display>
             <Display style={{ fontSize: 22, textAlign: 'center' }}>Your first territory!</Display>
             <Body style={{ color: C.textSoft, textAlign: 'center' }}>
               It’s yours until midnight UTC — or until someone loops around it. Keep going to grow it.
@@ -553,18 +553,18 @@ const st = StyleSheet.create({
   bigStats: { flexDirection: 'row', marginTop: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
   bigValue: { ...F.bodyBold, fontSize: 28, color: C.text, fontVariant: ['tabular-nums'] },
   notes: { position: 'absolute', left: 16, right: 16, top: '42%', gap: 8, maxWidth: 560, alignSelf: 'center' },
-  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 16, backgroundColor: '#2A1A12', borderWidth: 1, borderColor: '#6B3A1E' },
-  warnBtn: { backgroundColor: '#FF8A4C', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, minHeight: 44, justifyContent: 'center' },
+  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 16, backgroundColor: C.warnBg, borderWidth: 1, borderColor: C.warnBorder },
+  warnBtn: { backgroundColor: C.warn, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, minHeight: 44, justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingBottom: 12, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
   loopCard: { padding: 16, borderRadius: 20, backgroundColor: C.overlay, borderWidth: 1, borderColor: C.border, gap: 10 },
   loopTitle: { ...F.bodyBold, fontSize: 17, color: C.text },
-  track: { height: 8, borderRadius: 4, backgroundColor: '#2A2D32', overflow: 'hidden' },
+  track: { height: 8, borderRadius: 4, backgroundColor: C.track, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: C.accent, borderRadius: 4 },
   controls: { flexDirection: 'row', gap: 12, paddingBottom: 8 },
   pause: { flex: 1, height: 60, borderRadius: 30, backgroundColor: C.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   pauseText: { ...F.bodyBold, fontSize: 18, color: C.accentInk },
   finish: { width: 110, height: 60, borderRadius: 30, backgroundColor: C.panel, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center' },
   finishText: { ...F.bodyBold, fontSize: 17, color: C.text },
-  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(14,17,22,0.88)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.veil, alignItems: 'center', justifyContent: 'center', padding: 24 },
   celebrateCard: { width: '100%', maxWidth: 400, alignItems: 'center', gap: 12, padding: 20, borderRadius: 24, backgroundColor: C.panel, borderWidth: 1, borderColor: C.toastBorder },
 });

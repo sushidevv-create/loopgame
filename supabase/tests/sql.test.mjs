@@ -371,3 +371,26 @@ test("privacy: birth years are hidden and walks in progress can't be followed", 
   await db.exec(`insert into rides (user_id, status, sport, started_at) values ('${B}', 'active', 'foot', now() - interval '7 hours')`);
   assert.equal(await seen(A), 3);
 });
+
+test("photos and hiding: hidden ends, private hiding distance, own-folder photos", async () => {
+  const db = await setup();
+  // Hiding distance: private, 0–5000 m, 200 m by default.
+  assert.equal((await as(db, "authenticated", A, "select * from get_my_settings()"))[0].hide_m, 200);
+  await as(db, "authenticated", A, "select set_hide_distance(1500)");
+  assert.equal((await as(db, "authenticated", A, "select * from get_my_settings()"))[0].hide_m, 1500);
+  await assert.rejects(as(db, "authenticated", A, "select set_hide_distance(6000)"), /5 km/);
+  await denied(as(db, "authenticated", B, "select hide_m from profiles"));
+  await denied(as(db, "anon", "", "select * from get_my_settings()"));
+  // Photos: only a file in your own folder; everyone signed in can see the path.
+  await as(db, "authenticated", A, `select set_avatar('${A}/me_1.jpg')`);
+  assert.equal((await as(db, "authenticated", B, `select avatar_path from profiles where id = '${A}'`))[0].avatar_path, `${A}/me_1.jpg`);
+  await assert.rejects(as(db, "authenticated", A, `select set_avatar('${B}/me_1.jpg')`), /isn’t yours/);
+  await assert.rejects(as(db, "authenticated", A, `select set_avatar('${A}/../x.jpg')`));
+  await as(db, "authenticated", A, "select set_avatar(null)");
+  // Hidden hexes: the owner sees them, nobody else does.
+  await db.exec(`insert into hex_ownership (round_date, sport, h3, owner, lat, lng, boundary, hidden)
+    select today_utc(), 'foot', 'h' || g, '${A}', 52.37, 4.90, '[]', g <= 2 from generate_series(1, 5) g;`);
+  const seen = async (who) => (await as(db, "authenticated", who, "select * from get_hexes(52, 4, 53, 5, 'foot')")).length;
+  assert.equal(await seen(A), 5);
+  assert.equal(await seen(B), 3);
+});

@@ -54,7 +54,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const filled = variant !== 'secondary';
-  const ink = variant === 'record' || variant === 'danger' ? C.accentInk : variant === 'primary' ? C.actionInk : C.text;
+  const ink = variant === 'record' ? C.accentInk : variant === 'danger' ? C.dangerInk : variant === 'primary' ? C.actionInk : C.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -84,13 +84,13 @@ export function Button({
 export function Toast({ title, detail, kind = 'good' }: { title: string; detail?: string; kind?: 'good' | 'warn' }) {
   const good = kind === 'good';
   return (
-    <View style={[s.toast, !good && { backgroundColor: '#2A1A12', borderColor: '#6B3A1E' }]}>
-      <View style={[s.toastIcon, !good && { backgroundColor: '#FF8A4C' }]}>
+    <View style={[s.toast, !good && { backgroundColor: C.warnBg, borderColor: C.warnBorder }]}>
+      <View style={[s.toastIcon, !good && { backgroundColor: C.warn }]}>
         {good ? <CheckIcon color={C.accentInk} /> : <AlertIcon color={C.accentInk} />}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ ...F.bodyBold, color: C.text, fontSize: T.body, lineHeight: 22 }}>{title}</Text>
-        {detail ? <Text style={{ ...F.body, color: '#C9D1B8', fontSize: T.label }}>{detail}</Text> : null}
+        {detail ? <Text style={{ ...F.body, color: C.toastDetail, fontSize: T.label }}>{detail}</Text> : null}
       </View>
     </View>
   );

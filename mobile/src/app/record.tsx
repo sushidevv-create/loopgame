@@ -129,7 +129,7 @@ export default function RecordScreen() {
 
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, padding: 16 },
-  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(14,17,22,0.85)', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.mapButton, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   sheet: {
     position: 'absolute',
     left: 0,

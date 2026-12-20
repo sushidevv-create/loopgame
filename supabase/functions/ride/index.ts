@@ -9,8 +9,8 @@
 // POST { action: "feedback", message, context }    → stores rider feedback, files a GitHub issue if configured
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { mergeStolen, trailPreview, type Stolen } from "../_shared/feed.ts";
-import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, isSport, pathTakes, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
+import { mergeStolen, PRIVACY_TRIM_M, trailPreview, type Stolen } from "../_shared/feed.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, distM, isSport, pathTakes, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
 import { readTrackWithSport, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
 
 const CORS = {
@@ -107,7 +107,7 @@ async function applyLoops(db: Db, userId: string, sport: Sport, loops: Loop[]) {
     const now = new Date().toISOString();
     const rows = cells.map((c) => {
       const g = cellGeometry(c);
-      return { round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: now };
+      return { round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: now, hidden: false };
     });
     for (const part of chunks(rows, 500)) {
       const { error } = await db.from("hex_ownership").upsert(part);
@@ -157,7 +157,7 @@ async function applyPath(db: Db, userId: string, sport: Sport, steps: Step[], si
     if (!pathTakes(previous.get(c), userId, passT)) continue;
     const g = cellGeometry(c);
     const at = new Date(Math.min(passT, now)).toISOString();
-    rows.push({ round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: at });
+    rows.push({ round_date: round, sport, h3: c, owner: userId, lat: g.lat, lng: g.lng, boundary: g.boundary, captured_at: at, hidden: false });
   }
   for (const part of chunks(rows, 500)) {
     const { error } = await db.from("hex_ownership").upsert(part);
@@ -285,7 +285,7 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
 }
 
 /** The privacy-trimmed trail club-mates see on feed cards, from this ride's stored points. */
-async function ridePreview(db: Db, rideId: string) {
+async function ridePoints(db: Db, rideId: string) {
   const pts: { lat: number; lng: number }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
@@ -298,15 +298,59 @@ async function ridePreview(db: Db, rideId: string) {
     pts.push(...(data ?? []));
     if (!data || data.length < 1000 || pts.length >= 20000) break;
   }
-  return trailPreview(pts);
+  return pts;
+}
+
+/** The player's chosen distance to hide at the start and end of walks (metres, 0–5000). */
+async function hideDistance(db: Db, userId: string) {
+  const { data } = await db.from("profiles").select("hide_m").eq("id", userId).single();
+  const m = Number(data?.hide_m ?? PRIVACY_TRIM_M);
+  return Number.isFinite(m) ? Math.min(5000, Math.max(0, m)) : PRIVACY_TRIM_M;
+}
+
+/**
+ * Hides the player's hexes near where the walk started and ended from everyone else (they keep them).
+ * A hex counts as near when its centre is within hideM of either end.
+ */
+async function hideEnds(db: Db, userId: string, sport: Sport, pts: { lat: number; lng: number }[], hideM: number) {
+  if (hideM <= 0 || pts.length < 2) return;
+  const ends = [pts[0], pts[pts.length - 1]];
+  const near: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("hex_ownership")
+      .select("h3, lat, lng")
+      .eq("round_date", todayUtc())
+      .eq("sport", sport)
+      .eq("owner", userId)
+      .eq("hidden", false)
+      .range(from, from + 999);
+    if (error) throw error;
+    for (const h of data ?? []) if (ends.some((e) => distM(e, h) <= hideM)) near.push(h.h3);
+    if (!data || data.length < 1000 || from >= 20000) break;
+  }
+  for (const part of chunks(near, 200)) {
+    const { error } = await db
+      .from("hex_ownership")
+      .update({ hidden: true })
+      .eq("round_date", todayUtc())
+      .eq("sport", sport)
+      .eq("owner", userId)
+      .in("h3", part);
+    if (error) throw error;
+  }
 }
 
 async function finishRide(db: Db, userId: string, body: { rideId?: unknown }) {
   const ride = await loadRide(db, userId, body.rideId);
   if (ride.status === "active") {
+    const pts = await ridePoints(db, ride.id);
+    const hideM = await hideDistance(db, userId);
+    // Hide the ends before the walk stops counting as "in progress", so they never show.
+    await hideEnds(db, userId, ride.sport, pts, hideM);
     const { error } = await db
       .from("rides")
-      .update({ status: "finished", ended_at: new Date().toISOString(), preview: await ridePreview(db, ride.id) })
+      .update({ status: "finished", ended_at: new Date().toISOString(), preview: trailPreview(pts, hideM) })
       .eq("id", ride.id);
     if (error) throw error;
   }

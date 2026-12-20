@@ -139,7 +139,7 @@ export default function ActivityScreen() {
                     <Text style={st.bigUnit}> km</Text>
                   </Display>
                   <View style={st.pill}>
-                    <HexIcon size={16} color={C.accent} />
+                    <HexIcon size={16} color={C.accentText} />
                     <Text style={st.pillText}>+{ride.hexes_captured} hexes</Text>
                   </View>
                 </View>

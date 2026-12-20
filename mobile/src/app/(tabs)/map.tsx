@@ -141,7 +141,7 @@ export default function MapScreen() {
         {firstGoal ? (
           <View style={st.goal}>
             <Text style={{ ...F.bodyBold, fontSize: 18, color: C.text }}>Take your first hexagons</Text>
-            <Muted style={{ color: '#C9D1B8', fontSize: 14 }}>
+            <Muted style={{ color: C.toastDetail, fontSize: 14 }}>
               Every hexagon you pass through turns your colour. Come back to where you started (after {GAME.minLoopLenM} m) and everything inside is yours too.
             </Muted>
           </View>

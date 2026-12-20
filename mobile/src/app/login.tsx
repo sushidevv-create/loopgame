@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Button, Display, Muted } from '../components/ui';
 import { supabase } from '../lib/supabase';
-import { C, F } from '../lib/theme';
+import { C, F, SCHEME } from '../lib/theme';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -38,7 +38,7 @@ export default function Login() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.wrap}>
         <View style={{ gap: 8 }}>
           <Display style={{ fontSize: 44, letterSpacing: -1 }}>
-            LOOP<Text style={{ color: C.accent }}>.</Text>
+            LOOP<Text style={{ color: SCHEME === 'light' ? C.accentText : C.accent }}>.</Text>
           </Display>
           <Body style={{ color: C.textSoft, fontSize: 17 }}>Walk loops. Capture the map. Hold it till midnight.</Body>
           {router.canGoBack() ? (

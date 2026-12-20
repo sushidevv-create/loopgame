@@ -2,7 +2,7 @@
 // hexagons from. Raw GPS points never leave the server.
 import { distM } from "./capture.ts";
 
-/** Metres cut off both ends of a shared trail so it never shows where a rider starts or stops. */
+/** Default metres cut off both ends of a shared walk (players can choose 0–5000 m in settings). */
 export const PRIVACY_TRIM_M = 200;
 const MAX_PREVIEW_POINTS = 200;
 

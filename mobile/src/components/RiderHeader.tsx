@@ -1,12 +1,13 @@
 // Profile header for You and for other players: a large avatar ringed in their colour,
 // their name, Followers / Following / Activities, and Follow (or Share profile on your own).
+import { Avatar } from './Avatar';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Rider } from '../lib/api';
 import { C, F } from '../lib/theme';
-import { BackIcon, LockIcon, MoreIcon } from './Icons';
+import { BackIcon, CameraIcon, LockIcon, MoreIcon } from './Icons';
 import { Display, Muted } from './ui';
 
 const HERO = 132;
@@ -30,9 +31,11 @@ type Props = {
   back?: boolean;
   /** Someone else's profile: the "…" menu (report, block). */
   onMore?: () => void;
+  /** Your own profile: tap the picture to change your photo. */
+  onAvatarPress?: () => void;
 };
 
-export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, back, onMore }: Props) {
+export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, back, onMore, onAvatarPress }: Props) {
   const insets = useSafeAreaInsets();
   const following = rider.my_status === 'accepted' || rider.my_status === 'pending';
   const openList = (tab: 'followers' | 'following') => router.push({ pathname: '/follows', params: { user: rider.id, tab } });
@@ -60,11 +63,20 @@ export function RiderHeader({ rider, nameSlot, self, busy, onFollow, onShare, ba
             <MoreIcon color={C.text} />
           </Pressable>
         ) : null}
-        <View style={[st.ring, { borderColor: rider.color }]}>
-          <View style={[st.avatar, { backgroundColor: rider.color }]}>
-            <Text style={st.avatarText}>{rider.username.charAt(0).toUpperCase()}</Text>
-          </View>
-        </View>
+        <Pressable
+          disabled={!onAvatarPress}
+          onPress={onAvatarPress}
+          accessibilityRole={onAvatarPress ? 'button' : undefined}
+          accessibilityLabel={onAvatarPress ? 'Change your photo' : undefined}
+          style={[st.ring, { borderColor: rider.color }]}
+        >
+          <Avatar id={rider.id} name={rider.username} color={rider.color} size={98} />
+          {onAvatarPress ? (
+            <View style={st.photoBadge}>
+              <CameraIcon size={16} color={C.actionInk} />
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       <View style={st.body}>
@@ -138,8 +150,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   ring: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, marginBottom: -24 },
-  avatar: { width: 98, height: 98, borderRadius: 49, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { ...F.display, fontSize: 44, color: C.accentInk },
+  photoBadge: { position: 'absolute', right: 0, bottom: 2, width: 32, height: 32, borderRadius: 16, backgroundColor: C.action, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' },
   body: { paddingTop: 34, paddingHorizontal: 16, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   counts: { flexDirection: 'row', justifyContent: 'center', backgroundColor: C.panel, borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 10 },

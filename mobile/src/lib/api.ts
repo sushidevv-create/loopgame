@@ -22,6 +22,7 @@ import type {
 } from './api.types';
 import { DEMO } from './demo/flag';
 import { SPORTS } from './sport';
+import { fromBase64 } from './base64';
 import { supabase } from './supabase';
 
 export * from './api.types';
@@ -321,6 +322,60 @@ export async function reportRider(id: string, reason: ReportReason, note: string
 /** Deletes your account and everything in it, then signs you out. */
 export async function deleteMyAccount() {
   if (DEMO) return (await demo()).deleteMyAccount();
+  // The photo file isn't removed with the account by the database, so remove it first.
+  await removeAvatar().catch(() => {});
   unwrap(await supabase.rpc('delete_my_account'));
   await supabase.auth.signOut({ scope: 'local' });
+}
+
+// ---------------------------------------------------------------------------
+// Your settings: hiding the ends of walks, profile photo
+// ---------------------------------------------------------------------------
+
+export type MySettings = { hide_m: number; avatar_path: string | null };
+
+export async function getMySettings(): Promise<MySettings> {
+  if (DEMO) return (await demo()).getMySettings();
+  const rows = unwrap(await supabase.rpc('get_my_settings')) as MySettings[] | null;
+  return rows?.[0] ?? { hide_m: 200, avatar_path: null };
+}
+
+/** How much of the start and end of your walks other players can't see (0–5000 m). */
+export async function setHideDistance(m: number) {
+  if (DEMO) return (await demo()).setHideDistance(m);
+  unwrap(await supabase.rpc('set_hide_distance', { p_m: Math.round(m) }));
+}
+
+/** Public address of a stored photo (or the photo itself in demo mode). */
+export function avatarUrl(path: string): string {
+  if (path.startsWith('data:')) return path;
+  return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+}
+
+/** Uploads a 512 px JPEG (base64) as your photo and removes the previous one. */
+export async function uploadAvatar(userId: string, base64: string): Promise<string> {
+  if (DEMO) return (await demo()).uploadAvatar(base64);
+  const before = (await getMySettings()).avatar_path;
+  const path = `${userId}/p_${Date.now().toString(36)}.jpg`;
+  const { error } = await supabase.storage.from('avatars').upload(path, fromBase64(base64), { contentType: 'image/jpeg', upsert: false });
+  if (error) throw new Error(error.message);
+  unwrap(await supabase.rpc('set_avatar', { p_path: path }));
+  if (before && before !== path) await supabase.storage.from('avatars').remove([before]);
+  return path;
+}
+
+export async function removeAvatar() {
+  if (DEMO) return (await demo()).removeAvatar();
+  const before = (await getMySettings()).avatar_path;
+  unwrap(await supabase.rpc('set_avatar', { p_path: null }));
+  if (before) await supabase.storage.from('avatars').remove([before]);
+}
+
+/** Photo paths for these players (missing or null: no photo). */
+export async function getAvatars(ids: string[]): Promise<Record<string, string | null>> {
+  if (!ids.length) return {};
+  if (DEMO) return (await demo()).getAvatars(ids);
+  const { data, error } = await supabase.from('profiles').select('id, avatar_path').in('id', ids);
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).map((r: { id: string; avatar_path: string | null }) => [r.id, r.avatar_path]));
 }

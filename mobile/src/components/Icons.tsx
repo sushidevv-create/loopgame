@@ -172,3 +172,10 @@ export const BlockIcon = ({ size = 22, color = '#fff', strokeWidth = 2 }: P) => 
     <Path d="M5.6 5.6l12.8 12.8" />
   </Svg>
 );
+
+export const CameraIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+    <Circle cx={12} cy={13} r={3.5} />
+  </Svg>
+);

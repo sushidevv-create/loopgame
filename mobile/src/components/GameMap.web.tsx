@@ -4,7 +4,7 @@
 // because its module build can't go through the app bundler.
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { C, F } from '../lib/theme';
+import { C, F, SCHEME } from '../lib/theme';
 import type { LatLng, MapRegion } from '../lib/types';
 import type { PreviewHex } from '../lib/preview';
 import type { GameMapProps } from './GameMap.types';
@@ -13,8 +13,13 @@ export type { GameMapHandle } from './GameMap.types';
 
 type MapLibre = typeof import('maplibre-gl');
 
-const STYLE = 'https://tiles.openfreemap.org/styles/dark';
-const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+// The map follows the app's Light / Dark setting; the light style doubles as the fallback.
+const STYLE = SCHEME === 'light' ? LIGHT_STYLE : DARK_STYLE;
+const FALLBACK_STYLE = LIGHT_STYLE;
+// Lime lines disappear on the pale light map, so they turn dark olive there.
+const LINE = SCHEME === 'light' ? C.accentText : C.accent;
 
 // Map credits: the OpenStreetMap licence and the OpenMapTiles schema both require these two on
 // screen. The tile host's own name isn't required, so it's left out.
@@ -206,7 +211,7 @@ export function GameMap({
             id: 'preview-edge',
             type: 'line',
             source: 'preview',
-            paint: { 'line-color': C.accent, 'line-opacity': 0.55, 'line-width': 1, 'line-dasharray': [2, 2] },
+            paint: { 'line-color': LINE, 'line-opacity': 0.55, 'line-width': 1, 'line-dasharray': [2, 2] },
           });
           // The moment of capture: the new hexes flash solid, then settle into normal territory.
           m.addLayer({
@@ -220,13 +225,13 @@ export function GameMap({
             type: 'line',
             source: 'trail',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': C.accent, 'line-width': 5 },
+            paint: { 'line-color': LINE, 'line-width': 5 },
           });
           m.addLayer({
             id: 'close',
             type: 'line',
             source: 'close',
-            paint: { 'line-color': C.accent, 'line-width': 2.5, 'line-dasharray': [2, 2] },
+            paint: { 'line-color': LINE, 'line-width': 2.5, 'line-dasharray': [2, 2] },
           });
           // Where the loop started: the ring is the real 35 m closing zone, the triangle marks the start.
           m.addLayer({

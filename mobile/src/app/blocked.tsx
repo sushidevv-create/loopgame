@@ -1,4 +1,5 @@
 // Players you blocked, with Unblock.
+import { Avatar } from '../components/Avatar';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
@@ -41,9 +42,7 @@ export default function Blocked() {
         ListEmptyComponent={rows ? <Body style={{ color: C.textSoft, textAlign: 'center', marginTop: 24 }}>You haven’t blocked anyone.</Body> : undefined}
         renderItem={({ item }) => (
           <View style={st.row}>
-            <View style={[st.avatar, { backgroundColor: item.color }]}>
-              <Text style={st.avatarText}>{item.username.charAt(0).toUpperCase()}</Text>
-            </View>
+            <Avatar id={item.id} name={item.username} color={item.color} size={40} />
             <Text style={st.name} numberOfLines={1}>
               {item.username}
             </Text>
@@ -59,6 +58,6 @@ const st = StyleSheet.create({
   list: { padding: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderBottomWidth: 1, borderColor: C.border },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { ...F.bodyBold, fontSize: 17, color: '#0E1116' },
+  avatarText: { ...F.bodyBold, fontSize: 17, color: C.accentInk },
   name: { flex: 1, ...F.bodySemi, fontSize: 17, color: C.text },
 });

@@ -46,7 +46,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
                 onPress={() => navigateToTab(route.key)}
                 style={[st.tab, focused && st.tabOn]}
               >
-                <Icon color={focused ? C.accent : C.muted} />
+                <Icon color={focused ? C.accentText : C.muted} />
                 {focused ? (
                   <Text style={st.label} numberOfLines={1}>
                     {label}
@@ -69,7 +69,7 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   bar: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 64, borderRadius: 32, paddingHorizontal: 8 },
   tab: { height: 48, minWidth: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 12 },
-  tabOn: { backgroundColor: '#24272C', borderWidth: 1, borderColor: C.borderStrong, paddingHorizontal: 16 },
+  tabOn: { backgroundColor: C.tabOn, borderWidth: 1, borderColor: C.borderStrong, paddingHorizontal: 16 },
   label: { ...F.bodySemi, fontSize: 15, color: C.text },
   record: {
     width: 64,

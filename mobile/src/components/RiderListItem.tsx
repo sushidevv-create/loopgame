@@ -1,4 +1,5 @@
 // One rider in a list (search, followers, following, requests): tap for their profile.
+import { Avatar } from './Avatar';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -44,9 +45,7 @@ export function RiderListItem({ rider, sub, actions }: Props) {
         onPress={() => router.push({ pathname: '/rider/[id]', params: { id: rider.id } })}
         style={st.who}
       >
-        <View style={[st.avatar, { backgroundColor: rider.color }]}>
-          <Text style={st.avatarText}>{rider.username.charAt(0).toUpperCase()}</Text>
-        </View>
+        <Avatar id={rider.id} name={rider.username} color={rider.color} size={40} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Body style={{ ...F.bodySemi, flexShrink: 1 }} numberOfLines={1}>
@@ -69,7 +68,7 @@ export function RiderListItem({ rider, sub, actions }: Props) {
 
 export const listStyles = StyleSheet.create({
   btn: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.action, alignItems: 'center', justifyContent: 'center' },
-  btnQuiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#3A414D' },
+  btnQuiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.quietBorder },
   btnText: { ...F.bodyBold, fontSize: 15, color: C.actionInk },
 });
 

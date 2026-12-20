@@ -7,14 +7,14 @@ import { C, F } from '../lib/theme';
 
 /** Where players can write about their data. */
 export const PRIVACY_CONTACT = 'devwenn7@gmail.com';
-const UPDATED = '16 December 2026';
+const UPDATED = '20 December 2026';
 
 const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'What LOOP keeps',
     body: [
       'Your sign-in: your email address, or the private relay address Apple gives us if you sign in with Apple.',
-      'Your profile: the name and colour you pick, the year you were born, and whether your profile is private.',
+      'Your profile: the name and colour you pick, your photo if you add one, the year you were born, whether your profile is private, and how much of your walks you hide.',
       'Your walks: the GPS points recorded while a walk is running, and the hexagons, distance and time that come from them.',
       'Your people: who you follow, who follows you, who you blocked and any reports you send.',
       'Feedback you send from the app.',
@@ -23,10 +23,11 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'What other players see',
     body: [
-      'Your name and colour, on the map, leaderboards and search.',
-      'The hexagons you hold today, on the map. Others see the ones you take once your walk ends, never while you’re walking. They still show roughly where you walked today, so start and finish away from home if that matters to you.',
+      'Your name, colour and photo (if you add one), on the map, leaderboards and search. Photos are shrunk and re-saved on your phone first, which removes any location stored inside them.',
+      'The hexagons you hold today, on the map. Others see the ones you take once your walk ends, never while you’re walking.',
       'If your profile is private (the default), only followers you approve see your walks. If it’s public, anyone signed in can.',
-      'On activity cards, others see a simplified shape of a walk with the first and last 200 m cut off. Your full GPS trace is only shown to you.',
+      'On activity cards, others see a simplified shape of a walk. Your full GPS trace is only shown to you.',
+      'You choose how much of the start and end of each walk to hide (200 m unless you change it, up to 5 km, in You → Stats). Others don’t see that part of the walk, or your hexagons there.',
     ],
   },
   {
@@ -40,7 +41,8 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Who stores it',
     body: [
-      'Supabase stores the database and handles sign-in. Vercel hosts the website. They process data only to run LOOP.',
+      'Supabase stores the database and photos and handles sign-in. Vercel hosts the website. They process data only to run LOOP.',
+      'Photos are stored at a hard-to-guess web address. LOOP only shows them to signed-in players, but anyone given that exact address could open it.',
       'Google or Apple handle sign-in if you choose them, under their own privacy policies.',
     ],
   },
@@ -51,7 +53,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Your choices',
     body: [
-      'Change your name, colour and privacy any time in You.',
+      'Change your name, colour, photo, privacy and hiding distance any time in You.',
       'Block or report any player from their profile.',
       'Delete your account in You → Stats → Delete account. That removes your profile, walks, hexes, follows and points for good. Reports you sent are kept without your name, so we can still act on them.',
     ],

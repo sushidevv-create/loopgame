@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { RideRow } from '../lib/api';
-import { C, F } from '../lib/theme';
+import { C, F, SCHEME } from '../lib/theme';
 import { Muted } from './ui';
 
 const ROWS = 14;
@@ -40,14 +40,14 @@ export function WeekChart({ rides }: { rides: Pick<RideRow, 'started_at' | 'hexe
   const cols = 7 * COLS_PER_DAY;
   const gx = (W - 12) / (cols - 1);
   const gy = (H - 12) / (ROWS - 1);
-  const dots: { x: number; y: number; o: number }[] = [];
+  const dots: { x: number; y: number; o: number; on: boolean }[] = [];
   w.days.forEach((v, d) => {
     const lit = v ? Math.max(1, Math.round((v / max) * ROWS)) : 0;
     const future = d > w.today;
     for (let c = 0; c < COLS_PER_DAY; c++) {
       for (let r = 0; r < ROWS; r++) {
         const on = r < lit;
-        dots.push({ x: 6 + (d * COLS_PER_DAY + c) * gx, y: H - 6 - r * gy, o: on ? (d === w.today ? 1 : 0.5) : future ? 0.06 : 0.12 });
+        dots.push({ x: 6 + (d * COLS_PER_DAY + c) * gx, y: H - 6 - r * gy, o: on ? (d === w.today ? 1 : SCHEME === 'light' ? 0.7 : 0.5) : future ? (SCHEME === 'light' ? 0.5 : 0.06) : SCHEME === 'light' ? 1 : 0.12, on });
       }
     }
   });
@@ -62,14 +62,14 @@ export function WeekChart({ rides }: { rides: Pick<RideRow, 'started_at' | 'hexe
           `${w.total} so far this week`
         ) : (
           <>
-            <Text style={{ color: change >= 0 ? C.accent : C.textSoft, ...F.bodySemi }}>{`${change >= 0 ? '+' : ''}${change}%`}</Text> on last week, {w.total} so far
+            <Text style={{ color: change >= 0 ? C.accentText : C.textSoft, ...F.bodySemi }}>{`${change >= 0 ? '+' : ''}${change}%`}</Text> on last week, {w.total} so far
           </>
         )}
       </Muted>
       <View style={{ marginTop: 14 }} accessible accessibilityLabel={`Hexes each day this week: ${w.days.map((v, i) => `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]} ${v}`).join(', ')}`}>
         <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
           {dots.map((p, i) => (
-            <Circle key={i} cx={p.x} cy={p.y} r={3.4} fill={C.accent} fillOpacity={p.o} />
+            <Circle key={i} cx={p.x} cy={p.y} r={3.4} fill={p.on || SCHEME === 'dark' ? C.accent : C.border} fillOpacity={p.o} />
           ))}
         </Svg>
       </View>

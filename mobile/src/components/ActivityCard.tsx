@@ -1,4 +1,5 @@
 // One ride as a feed card: who and when, a title, a stats row and the trail map.
+import { Avatar } from './Avatar';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RideRow } from '../lib/api';
 import { formatDuration, km, rideDateLabel } from '../lib/geo';
@@ -19,7 +20,7 @@ export const rideMs = (r: RideRow) => (r.ended_at ? new Date(r.ended_at).getTime
 
 type Props = {
   ride: RideRow;
-  rider: { name: string; color: string };
+  rider: { id?: string; name: string; color: string };
   trail?: LatLng[] | null;
   /** Who this ride took hexagons from. */
   stolen?: { username: string; count: number }[];
@@ -50,9 +51,7 @@ export function ActivityCard({ ride, rider, trail, stolen, onPress, onPressRider
           disabled={!onPressRider}
           style={st.who}
         >
-          <View style={[st.avatar, { backgroundColor: rider.color }]}>
-            <Text style={st.avatarText}>{rider.name.charAt(0).toUpperCase()}</Text>
-          </View>
+          <Avatar id={rider.id} name={rider.name} color={rider.color} size={28} />
           <Muted numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
             {rider.name}, {rideDateLabel(ride.started_at)}
             {ride.status === 'active' ? ', in progress' : ''}

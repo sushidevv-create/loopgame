@@ -9,7 +9,7 @@ import { AppleButton, appleSignInAvailable, signInWithApple } from '../lib/apple
 import { signInWithGoogle, takeSignInError } from '../lib/auth';
 import { notify } from '../lib/dialog';
 import { getPendingInvite } from '../lib/invite';
-import { C, F } from '../lib/theme';
+import { C, F, SCHEME } from '../lib/theme';
 
 /** Google sign-in works on the website; the phone apps use email until they get their own Google setup. */
 const GOOGLE = Platform.OS === 'web';
@@ -64,6 +64,8 @@ export default function Welcome() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {/* A city map covered in territory: the game at a glance. */}
       <Image source={require('../../assets/welcome-map.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+      {/* The map picture is dark; in light mode it's washed out so the logo and text stay readable. */}
+      {SCHEME === 'light' ? <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, opacity: 0.78 }]} /> : null}
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
         <Defs>
           <LinearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
@@ -79,7 +81,7 @@ export default function Welcome() {
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={st.wrap}>
           <Text style={st.logo} accessibilityRole="header">
-            LOOP<Text style={{ color: C.accent }}>.</Text>
+            LOOP<Text style={{ color: SCHEME === 'light' ? C.accentText : C.accent }}>.</Text>
           </Text>
 
           <View style={st.bottom}>
@@ -93,9 +95,9 @@ export default function Welcome() {
 
             {invite ? (
               <View style={st.invite}>
-                <Muted style={{ color: '#C9D1B8' }}>Invited by</Muted>
+                <Muted style={{ color: C.toastDetail }}>Invited by</Muted>
                 <Text style={{ ...F.bodyBold, fontSize: 20, color: C.text }}>{invite.username}</Text>
-                <Muted style={{ color: '#C9D1B8' }}>You’ll follow them when you join, and race them on the Following board.</Muted>
+                <Muted style={{ color: C.toastDetail }}>You’ll follow them when you join, and race them on the Following board.</Muted>
               </View>
             ) : null}
 

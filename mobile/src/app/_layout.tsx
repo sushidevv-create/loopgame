@@ -13,7 +13,7 @@ import { SportProvider } from '../lib/sport';
 import { notify } from '../lib/dialog';
 import { clearPendingInvite, getPendingInvite } from '../lib/invite';
 import { isConfigured } from '../lib/supabase';
-import { C } from '../lib/theme';
+import { C, SCHEME } from '../lib/theme';
 
 function NotConfigured() {
   return (
@@ -101,7 +101,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <SportProvider>
-          <StatusBar style="light" />
+          <StatusBar style={SCHEME === 'light' ? 'dark' : 'light'} />
           <Root />
         </SportProvider>
       </AuthProvider>

@@ -14,6 +14,10 @@ import {
   getFollowRequests,
   getMyFollowCode,
   getMyStats,
+  getMySettings,
+  removeAvatar,
+  setHideDistance,
+  uploadAvatar,
   getMyToday,
   getProfile,
   getRecentRides,
@@ -27,6 +31,9 @@ import {
   type Rider,
 } from '../../lib/api';
 import { RiderHeader } from '../../components/RiderHeader';
+import { setKnownAvatar } from '../../components/Avatar';
+import { Sheet } from '../../components/Sheet';
+import { CameraIcon, BlockIcon } from '../../components/Icons';
 import { inviteUrl, shareProfile } from '../../lib/invite';
 import { signOutOrReset, useAuth, useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
@@ -34,7 +41,9 @@ import { confirm as ask, notify } from '../../lib/dialog';
 import { km } from '../../lib/geo';
 import { currentPosition } from '../../lib/location';
 import { SPORT_LABEL, SPORTS, useSport } from '../../lib/sport';
-import { C, F } from '../../lib/theme';
+import { saveAppearancePref, type AppearancePref } from '../../lib/appearance';
+import { pickProfilePhoto } from '../../lib/photo';
+import { APPEARANCE, C, F, SCHEME } from '../../lib/theme';
 import { loadTrails } from '../../lib/trails';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
 import { useTabBarSpace } from '../../components/TabBar';
@@ -63,12 +72,25 @@ export default function YouScreen() {
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
+  const [hideM, setHideM] = useState(200);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const hideSave = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     if (!me) return;
     setLoading(true);
     try {
-      const [p, s, r, who, reqs] = await Promise.all([getProfile(me), getMyStats(sport), getRecentRides(me), getRider(me), getFollowRequests()]);
+      const [p, s, r, who, reqs, mine] = await Promise.all([
+        getProfile(me),
+        getMyStats(sport),
+        getRecentRides(me),
+        getRider(me),
+        getFollowRequests(),
+        getMySettings(),
+      ]);
+      setHideM(mine.hide_m);
+      setKnownAvatar(me, mine.avatar_path);
       setProfile(p);
       setStats(s);
       setRides(r);
@@ -124,6 +146,48 @@ export default function YouScreen() {
     }
   }
 
+  async function choosePhoto() {
+    setPhotoMenu(false);
+    if (!me) return;
+    try {
+      const picked = await pickProfilePhoto();
+      if (!picked) return;
+      setPhotoBusy(true);
+      const path = await uploadAvatar(me, picked.base64);
+      setKnownAvatar(me, path);
+    } catch (e) {
+      notify('Couldn’t change your photo', e instanceof Error ? e.message : String(e));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function dropPhoto() {
+    setPhotoMenu(false);
+    if (!me) return;
+    try {
+      await removeAvatar();
+      setKnownAvatar(me, null);
+    } catch (e) {
+      notify('Couldn’t remove your photo', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // Saved half a second after the last tap, so tapping + five times is one save.
+  function changeHide(next: number) {
+    const m = Math.max(0, Math.min(5000, next));
+    setHideM(m);
+    if (hideSave.current) clearTimeout(hideSave.current);
+    hideSave.current = setTimeout(() => {
+      setHideDistance(m).catch((e) => notify('Couldn’t save that', e instanceof Error ? e.message : String(e)));
+    }, 500);
+  }
+
+  function pickAppearance(next: AppearancePref) {
+    if (next === APPEARANCE) return;
+    if (!saveAppearancePref(next)) notify('Saved', 'Close and reopen LOOP to switch.');
+  }
+
   async function togglePrivate(next: boolean) {
     if (!rider) return;
     if (!next && requests && !(await ask('Make your profile public?', `Anyone can follow you and see your walks. The ${requests} waiting request${requests === 1 ? '' : 's'} will be accepted.`, 'Make public'))) return;
@@ -151,8 +215,9 @@ export default function YouScreen() {
           <RiderHeader
             self
             rider={{ ...rider, username: profile.username, color }}
-            busy={sharing}
+            busy={sharing || photoBusy}
             onShare={share}
+            onAvatarPress={() => setPhotoMenu(true)}
             nameSlot={
               editing ? (
                 <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -265,10 +330,46 @@ export default function YouScreen() {
                 value={rider?.is_private ?? true}
                 onValueChange={togglePrivate}
                 trackColor={{ true: C.accent, false: C.border }}
-                thumbColor={C.text}
+                thumbColor="#FFFFFF"
               />
             </View>
-            <Muted style={{ marginTop: -10 }}>Either way, the first and last 200 m of each walk are hidden.</Muted>
+
+            <View style={[st.setting, { flexDirection: 'column', alignItems: 'stretch' }]}>
+              <View style={{ gap: 2 }}>
+                <Body style={{ ...F.bodySemi }}>Hide the start and end of my walks</Body>
+                <Muted style={{ color: C.textSoft }}>
+                  {hideM === 0
+                    ? 'Off: others see your whole walk and all your hexes once it ends.'
+                    : `Others don’t see the first and last ${distanceText(hideM)} of your walks, or your hexes there. They still count for you.`}
+                </Muted>
+              </View>
+              <View style={st.stepper}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Hide less" disabled={hideM <= 0} onPress={() => changeHide(hideM - (hideM > 1000 ? 500 : 100))} style={[st.stepBtn, hideM <= 0 && { opacity: 0.4 }]}>
+                  <Text style={st.stepSign}>−</Text>
+                </Pressable>
+                <Text style={st.stepValue} accessibilityLiveRegion="polite">
+                  {hideM === 0 ? 'Off' : distanceText(hideM)}
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Hide more" disabled={hideM >= 5000} onPress={() => changeHide(hideM + (hideM >= 1000 ? 500 : 100))} style={[st.stepBtn, hideM >= 5000 && { opacity: 0.4 }]}>
+                  <Text style={st.stepSign}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={[st.setting, { flexDirection: 'column', alignItems: 'stretch' }]}>
+              <Body style={{ ...F.bodySemi }}>Appearance</Body>
+              <View style={st.segment} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+                {(['auto', 'light', 'dark'] as const).map((a) => {
+                  const on = APPEARANCE === a;
+                  return (
+                    <Pressable key={a} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} onPress={() => pickAppearance(a)} style={[st.segBtn, on && st.segOn]}>
+                      <Text style={[st.segText, on && { color: C.actionInk }]}>{a === 'auto' ? 'Automatic' : a === 'light' ? 'Light' : 'Dark'}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {APPEARANCE === 'auto' ? <Muted style={{ color: C.textSoft }}>Follows your phone’s setting.</Muted> : null}
+            </View>
 
             <View style={st.setting}>
               <View style={{ flex: 1, gap: 2 }}>
@@ -308,6 +409,15 @@ export default function YouScreen() {
         ) : null}
         </View>
       </ScrollView>
+      <Sheet
+        open={photoMenu}
+        title="Profile photo"
+        onClose={() => setPhotoMenu(false)}
+        actions={[
+          { icon: <CameraIcon size={22} color={C.text} />, title: 'Choose a photo', detail: 'Everyone signed in can see it. Where it was taken is removed.', onPress: choosePhoto },
+          { icon: <BlockIcon color={C.danger} />, title: 'Remove photo', detail: 'Show your first letter instead.', danger: true, onPress: dropPhoto },
+        ]}
+      />
     </View>
   );
 }
@@ -367,7 +477,8 @@ function StatCard({ label, value, unit, color }: { label: string; value: string;
   return (
     <View style={st.stat}>
       <Muted>{label}</Muted>
-      <Display style={{ fontSize: 26, color: color ?? C.text }}>
+      {/* Your colour as text only where it stays readable (pale colours fade on the light background). */}
+      <Display style={{ fontSize: 26, color: color && SCHEME === 'dark' ? color : C.text }}>
         {value}
         {unit ? <Text style={{ fontSize: 17, ...F.bodyMedium, color: C.muted }}>{unit}</Text> : null}
       </Display>
@@ -396,7 +507,7 @@ const st = StyleSheet.create({
   smallBtn: { height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.action, justifyContent: 'center' },
   requests: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   setting: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  smallBtnQuiet: { height: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: '#3A414D', justifyContent: 'center' },
+  smallBtnQuiet: { height: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, borderColor: C.quietBorder, justifyContent: 'center' },
   totals: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.border },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
@@ -408,8 +519,21 @@ const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: { flexBasis: '47%', flexGrow: 1, padding: 14, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
   sectionTitle: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: C.quietBorder, alignItems: 'center', justifyContent: 'center' },
+  stepSign: { ...F.bodyBold, fontSize: 22, color: C.text, marginTop: -2 },
+  stepValue: { ...F.display, fontSize: 22, color: C.text },
+  segment: { flexDirection: 'row', gap: 6, padding: 4, borderRadius: 24, backgroundColor: C.raised },
+  segBtn: { flex: 1, minHeight: 44, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: C.action },
+  segText: { ...F.bodySemi, fontSize: 15, color: C.text },
   links: { borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   linkRow: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 16 },
   linkText: { ...F.bodySemi, fontSize: 17, color: C.text },
   deleteBtn: { flex: 1, minHeight: 52, borderRadius: 28, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
 });
+
+/** 200 m, 1.5 km */
+function distanceText(m: number) {
+  return m < 1000 ? `${m} m` : `${(m / 1000).toFixed(m % 1000 ? 1 : 0)} km`;
+}

@@ -65,23 +65,23 @@ export function TrailThumb({ points, height = 170, color = C.accent, radius = 16
   const { grid, fill, shape } = drawn;
 
   return (
-    <View style={{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: '#111316' }} accessible accessibilityLabel="Map of this walk">
+    <View style={{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: C.thumbBg }} accessible accessibilityLabel="Map of this walk">
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
-        <Rect width={W} height={H} fill="#111316" />
-        <Path d={grid} fill="none" stroke="#1F2328" strokeWidth={1} />
+        <Rect width={W} height={H} fill={C.thumbBg} />
+        <Path d={grid} fill="none" stroke={C.thumbGrid} strokeWidth={1} />
         {fill ? <Path d={fill} fill={color} fillOpacity={0.22} stroke={color} strokeOpacity={0.45} strokeWidth={1} /> : null}
         {shape ? (
           <>
-            <Polyline points={shape.line} fill="none" stroke="#111316" strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
+            <Polyline points={shape.line} fill="none" stroke={C.thumbBg} strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
             <Polyline points={shape.line} fill="none" stroke={color} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" />
             <Path
               d={`M ${shape.start[0]} ${shape.start[1] - 8} L ${shape.start[0] + 7} ${shape.start[1] + 5} L ${shape.start[0] - 7} ${shape.start[1] + 5} Z`}
-              fill="#111316"
+              fill={C.thumbBg}
               stroke={color}
               strokeWidth={2.5}
               strokeLinejoin="round"
             />
-            <Circle cx={shape.end[0]} cy={shape.end[1]} r={5} fill={color} stroke="#111316" strokeWidth={2} />
+            <Circle cx={shape.end[0]} cy={shape.end[1]} r={5} fill={color} stroke={C.thumbBg} strokeWidth={2} />
           </>
         ) : null}
       </Svg>
