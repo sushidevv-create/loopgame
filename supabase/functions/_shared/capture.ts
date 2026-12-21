@@ -34,11 +34,20 @@ export const RULES = {
   vehicleCooldownMs: 180_000,
   /** Moves this long before vehicle speed don't count either (getting on a bus or into a car). */
   vehicleHoldMs: 60_000,
+  /** Step check (phones that count steps): over this long, moving this far with too few steps is a vehicle. */
+  stepWindowS: 60,
+  stepMinDistM: 80,
+  /** Fewer steps than this per metre is not walking (a walking stride gives about 1.3 per metre). */
+  stepMinPerM: 0.25,
+  /** After a vehicle, this long of real walking (steps at this rate or more) ends the wait early. */
+  walkConfirmS: 15,
+  walkStepsPerS: 1,
   /** Safety cap on the open trail. */
   maxTrailPoints: 4000,
 };
 
-export type Pt = { lat: number; lng: number; t: number; acc?: number | null };
+/** A GPS point. `steps`: the phone's step count since the walk started, when the phone counts steps. */
+export type Pt = { lat: number; lng: number; t: number; acc?: number | null; steps?: number | null };
 
 /** Two separate games: cycling, and running/walking ("foot"). */
 export type Sport = "bike" | "foot";
@@ -80,11 +89,15 @@ export type Analysis = {
 };
 
 /**
- * Times (ms) when the player moved at vehicle speed: a straight-line speed above the sport's limit,
- * sustained over at least RULES.vehicleWindowS. Lone GPS spikes are dropped first, so one bad fix
- * can't trigger it.
+ * When the player was in a vehicle. Two signs:
+ * - speed: straight-line speed above the game's limit, sustained over RULES.vehicleWindowS
+ *   (lone GPS spikes are dropped first, so one bad fix can't trigger it);
+ * - steps (phones that count steps): moving RULES.stepMinDistM or more over RULES.stepWindowS
+ *   with almost no steps: a slow bus or a car in traffic.
+ * Each sign blocks from RULES.vehicleHoldMs before it until RULES.vehicleCooldownMs after it, or until
+ * the phone counts real walking again (RULES.walkConfirmS of steady steps), whichever comes first.
  */
-export function vehicleTimes(input: Pt[], sport: Sport): number[] {
+export function vehicleSpans(input: Pt[], sport: Sport): { start: number; end: number }[] {
   const max = MAX_SPEED_MPS[sport];
   const good = input.filter((p) => p.acc == null || p.acc <= RULES.maxAccuracyM);
   const clean: Pt[] = [];
@@ -93,25 +106,63 @@ export function vehicleTimes(input: Pt[], sport: Sport): number[] {
     const prev = clean[clean.length - 1];
     const next = good[k + 1];
     if (prev) {
+      if (p.t <= prev.t) continue;
       const dt = (p.t - prev.t) / 1000;
-      const fast = dt > 0 && distM(prev, p) / dt > max;
+      const fast = distM(prev, p) / dt > max;
       if (fast && !next) continue; // last point and too fast: spike or jump, decided on the next upload
       const dt2 = next ? (next.t - prev.t) / 1000 : 0;
       if (fast && next && dt2 > 0 && distM(prev, next) / dt2 <= max) continue; // lone spike
     }
-    if (prev && p.t <= prev.t) continue;
     clean.push(p);
   }
-  const out: number[] = [];
+
+  // Each sign: when it was seen (t) and how far back it blocks (from).
+  const signs: { t: number; from: number }[] = [];
+  // Speed.
   let j = 0;
   for (let k = 1; k < clean.length; k++) {
-    // Latest start j that still gives a window of at least vehicleWindowS.
     while (j + 1 < k && (clean[k].t - clean[j + 1].t) / 1000 >= RULES.vehicleWindowS) j++;
     const dt = (clean[k].t - clean[j].t) / 1000;
-    if (dt >= RULES.vehicleWindowS && distM(clean[j], clean[k]) / dt > max) out.push(clean[k].t);
+    if (dt >= RULES.vehicleWindowS && distM(clean[j], clean[k]) / dt > max) signs.push({ t: clean[k].t, from: clean[k].t - RULES.vehicleHoldMs });
   }
-  return out;
+  // Steps.
+  const counted = clean.filter((p) => p.steps != null && Number.isFinite(p.steps));
+  j = 0;
+  for (let k = 1; k < counted.length; k++) {
+    while (j + 1 < k && (counted[k].t - counted[j + 1].t) / 1000 >= RULES.stepWindowS) j++;
+    const a = counted[j];
+    const b = counted[k];
+    const steps = (b.steps as number) - (a.steps as number);
+    if ((b.t - a.t) / 1000 < RULES.stepWindowS || steps < 0) continue; // too short, or the counter restarted
+    const d = distM(a, b);
+    // The whole window wasn't walking: block from before its start.
+    if (d >= RULES.stepMinDistM && steps < d * RULES.stepMinPerM) signs.push({ t: b.t, from: a.t - RULES.vehicleHoldMs });
+  }
+  signs.sort((x, y) => x.t - y.t);
+  const events = signs.map((x) => x.t);
+
+  // Real walking after an event ends its wait early.
+  const walkedBy = (e: number): number | null => {
+    for (let k = 0; k < counted.length; k++) {
+      const a = counted[k];
+      if (a.t < e) continue;
+      for (let m = k + 1; m < counted.length; m++) {
+        const b = counted[m];
+        const dt = (b.t - a.t) / 1000;
+        if (dt < RULES.walkConfirmS) continue;
+        const steps = (b.steps as number) - (a.steps as number);
+        const clear = !events.some((x) => x > a.t && x <= b.t);
+        if (steps >= dt * RULES.walkStepsPerS && clear) return b.t;
+        break;
+      }
+    }
+    return null;
+  };
+  return signs.map(({ t, from }) => ({ start: from, end: Math.min(t + RULES.vehicleCooldownMs, walkedBy(t) ?? Infinity) }));
 }
+
+/** When each vehicle block ends (for tests and tools). */
+export const vehicleTimes = (input: Pt[], sport: Sport) => vehicleSpans(input, sport).map((s) => s.end);
 
 /** One believable move between two accepted GPS points. */
 export type Step = { a: Pt; b: Pt };
@@ -172,9 +223,9 @@ export function analyzeTrail(
   const maxSpeed = MAX_SPEED_MPS[sport];
   const from = opts.from ?? 0;
   const settledT = opts.settledT ?? Infinity;
-  const vehicles = vehicleTimes(input, sport);
-  // In a vehicle: from a little before vehicle speed until the cooldown after it has passed.
-  const inVehicle = (t: number) => vehicles.some((e) => t >= e - RULES.vehicleHoldMs && t <= e + RULES.vehicleCooldownMs);
+  const vehicles = vehicleSpans(input, sport);
+  // In a vehicle: from a little before the sign until the wait after it has passed.
+  const inVehicle = (t: number) => vehicles.some((v) => t >= v.start && t <= v.end);
   const pts: IPt[] = [];
   input.forEach((p, i) => {
     if (i >= from && (p.acc == null || p.acc <= RULES.maxAccuracyM)) pts.push({ ...p, i });
@@ -252,7 +303,7 @@ export function analyzeTrail(
     openDistanceM: cum.length ? cum[cum.length - 1] : 0,
     breaks,
     steps,
-    vehicleUntil: vehicles.length ? vehicles[vehicles.length - 1] + RULES.vehicleCooldownMs : null,
+    vehicleUntil: vehicles.length ? Math.max(...vehicles.map((v) => v.end)) : null,
   };
 }
 

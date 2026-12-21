@@ -64,6 +64,12 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "LOOP counts your steps during a walk, so rides on a bus or in a car don’t take hexagons."
+        }
       ]
     ],
     "experiments": {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellToLatLng, getResolution, latLngToCell } from "h3-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, H3_RES, pathTakes, ringAreaKm2, RULES, vehicleTimes, type Pt } from "../functions/_shared/capture.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, distM, H3_RES, pathTakes, ringAreaKm2, RULES, vehicleTimes, type Pt } from "../functions/_shared/capture.ts";
 import { parseGpx, parseTcx, readTrack, readTrackWithSport, sportFromLabel, thin } from "../functions/_shared/tracks.ts";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { gzipSync, zipSync } from "fflate";
@@ -430,4 +430,51 @@ test("vehicle: the last minute waits; batch uploads (with context) match one run
   assert.equal(loops, whole.loops.filter((l) => l.status === "captured").length);
   assert.ok(loops >= 1);
   assert.deepEqual([...cells].sort(), [...wholeCells.keys()].sort());
+});
+
+// ---------------------------------------------------------------------------
+// Step check (iPhone): moving without steps is a vehicle; real walking ends the wait early.
+// ---------------------------------------------------------------------------
+
+/**
+ * Adds the phone's step count the way the app sends it: on one point every `every` seconds,
+ * `perMetre` steps per metre moved, reported `lagS` seconds late.
+ */
+function withSteps(pts: Pt[], perMetre: (i: number) => number, every = 8, lagS = 0): Pt[] {
+  const cum: number[] = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + distM(pts[i - 1], pts[i]) * perMetre(i));
+  let lastSent = -Infinity;
+  return pts.map((p, i) => {
+    if (p.t - lastSent < every * 1000) return p;
+    lastSent = p.t;
+    let k = i;
+    while (k > 0 && pts[k].t > p.t - lagS * 1000) k--;
+    return { ...p, steps: Math.round(cum[k]) };
+  });
+}
+
+test("steps: a bus that never goes faster than 13 km/h takes nothing when the phone counts no steps", () => {
+  const crawl = ride([[0, 0], [1500, 0]], { speed: 3.6, every: 1 }); // 13 km/h: speed alone can't tell
+  assert.deepEqual(vehicleTimes(crawl, "foot"), [], "speed alone sees a runner");
+  const bus = withSteps(crawl, () => 0.05); // a few bumps counted as steps
+  assert.equal(cellsForPath(analyzeTrail(bus, "foot").steps, "foot").size, 0);
+});
+
+test("steps: walking with steps reported every 8 s, 10 s late, is never taken for a vehicle", () => {
+  const walk = withSteps(ride([[0, 0], [1200, 0], [1200, 500]], { speed: 1.4, every: 1 }), () => 1.3, 8, 10);
+  assert.deepEqual(vehicleTimes(walk, "foot"), []);
+  assert.ok(cellsForPath(analyzeTrail(walk, "foot").steps, "foot").size > 30);
+});
+
+test("steps: after a bus, 15 seconds of real walking is enough to count again", () => {
+  const bus = busRide(0, Date.UTC(2026, 11, 12, 9, 0, 0));
+  const end = bus[bus.length - 1];
+  const walk = ride([[1640, 0], [1640, 400]], { speed: 1.4, every: 1, t0: end.t + 1000 });
+  const pts = withSteps([...bus, ...walk], (i) => (i > bus.length ? 1.3 : 0.02));
+  const cells = cellsForPath(analyzeTrail(pts, "foot").steps, "foot");
+  assert.ok(!cells.has(cellAt(800, 0)), "nothing on the bus");
+  assert.ok(cells.has(cellAt(1640, 120)), "counts again after about 30 s on foot, not 3 minutes");
+  // The same trip on a phone without step counting waits the full 3 minutes.
+  const noSteps = cellsForPath(analyzeTrail([...bus, ...walk], "foot").steps, "foot");
+  assert.ok(!noSteps.has(cellAt(1640, 120)));
 });

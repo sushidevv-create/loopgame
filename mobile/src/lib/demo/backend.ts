@@ -872,7 +872,7 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
     .filter((p) => !p.mocked && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.t > ride.lastT)
     .sort((a, b) => a.t - b.t);
   if (fresh.length && setAnchor(s, { lat: fresh[0].lat, lng: fresh[0].lng })) changed();
-  ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc })));
+  ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc, steps: p.steps ?? null })));
   if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
 
   return settleRide(s, ride, prevT, fresh.length, mocked, false);

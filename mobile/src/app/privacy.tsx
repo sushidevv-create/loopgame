@@ -15,7 +15,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     body: [
       'Your sign-in: your email address, or the private relay address Apple gives us if you sign in with Apple.',
       'Your profile: the name and colour you pick, your photo if you add one, the year you were born, whether your profile is private, and how much of your walks you hide.',
-      'Your walks: the GPS points recorded while a walk is running, and the hexagons, distance and time that come from them.',
+      'Your walks: the GPS points recorded while a walk is running, and the hexagons, distance and time that come from them. On iPhone, also your step count during the walk (unless you turn the step check off), used only to tell walking from riding a bus or car.',
       'Your people: who you follow, who follows you, who you blocked and any reports you send.',
       'Feedback you send from the app.',
     ],

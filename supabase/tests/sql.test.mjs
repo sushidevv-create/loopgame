@@ -118,6 +118,9 @@ test("the server role can write rides, points and feedback", async () => {
   const db = await setup();
   const ride = (await as(db, "service_role", "", `insert into rides (user_id) values ('${A}') returning id`))[0];
   await as(db, "service_role", "", `insert into ride_points (ride_id,lat,lng,t) values ('${ride.id}',1,1,1)`);
+  await as(db, "service_role", "", `insert into ride_points (ride_id,lat,lng,t,steps) values ('${ride.id}',1,1,2,120)`);
+  await assert.rejects(as(db, "service_role", "", `insert into ride_points (ride_id,lat,lng,t,steps) values ('${ride.id}',1,1,3,-5)`), /check constraint/);
+  await denied(as(db, "authenticated", A, "select steps from ride_points"));
   await as(db, "service_role", "", `insert into feedback (user_id, message) values ('${A}', 'hello there')`);
 });
 

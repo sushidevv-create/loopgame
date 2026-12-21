@@ -2,7 +2,7 @@
 // My grid (today's territory) and Stats (season numbers, colour, privacy, settings).
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ActivityCard } from '../../components/ActivityCard';
 import { GameMap } from '../../components/GameMap';
 import type { GameMapHandle } from '../../components/GameMap.types';
@@ -44,6 +44,7 @@ import { currentPosition } from '../../lib/location';
 import { SPORT_LABEL, SPORTS, useSport } from '../../lib/sport';
 import { saveAppearancePref, type AppearancePref } from '../../lib/appearance';
 import { pickProfilePhoto } from '../../lib/photo';
+import { setStepCheck, stepCheckOn } from '../../lib/stepCheck';
 import { APPEARANCE, C, F, SCHEME } from '../../lib/theme';
 import { loadTrails } from '../../lib/trails';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../../lib/types';
@@ -79,6 +80,10 @@ export default function YouScreen() {
   const hideSave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideSaved = useRef(200);
   const [hideSaving, setHideSaving] = useState(false);
+  const [stepCheck, setStepCheckState] = useState(true);
+  useEffect(() => {
+    stepCheckOn().then(setStepCheckState);
+  }, []);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -373,6 +378,29 @@ export default function YouScreen() {
                 </Pressable>
               </View>
             </View>
+
+            {Platform.OS === 'ios' ? (
+              <View style={st.setting}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Body style={{ ...F.bodySemi }}>Step check</Body>
+                  <Muted style={{ color: C.textSoft }}>
+                    {stepCheck
+                      ? 'LOOP counts your steps during a walk, so rides on a bus or in a car don’t take hexes. Turn off if you use a wheelchair.'
+                      : 'Off: walks use speed only. After a bus or car ride, hexes count again 3 minutes after you’re back on foot.'}
+                  </Muted>
+                </View>
+                <Switch
+                  accessibilityLabel="Step check"
+                  value={stepCheck}
+                  onValueChange={(v) => {
+                    setStepCheckState(v);
+                    setStepCheck(v).catch(() => {});
+                  }}
+                  trackColor={{ true: C.accent, false: C.border }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            ) : null}
 
             <View style={[st.setting, { flexDirection: 'column', alignItems: 'stretch' }]}>
               <Body style={{ ...F.bodySemi }}>Appearance</Body>

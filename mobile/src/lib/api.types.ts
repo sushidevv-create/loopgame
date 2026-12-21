@@ -99,7 +99,8 @@ export type ImportResponse = {
   events: CaptureEvent[];
 };
 
-export type UploadPoint = { lat: number; lng: number; t: number; acc: number | null; mocked?: boolean };
+/** `steps`: the phone's step count since the walk started (iPhone with the step check on), on some points. */
+export type UploadPoint = { lat: number; lng: number; t: number; acc: number | null; steps?: number | null; mocked?: boolean };
 
 export type RideFile = { name: string; text?: string; base64?: string };
 

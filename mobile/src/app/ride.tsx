@@ -8,6 +8,7 @@ import { AlertIcon, LocateIcon, PauseIcon, PlayIcon } from '../components/Icons'
 import { Body, Button, Display, Muted, Toast } from '../components/ui';
 import { successFeedback, tapFeedback, useReduceMotion } from '../lib/feedback';
 import { rememberStandingBefore } from '../lib/rankUp';
+import { startStepCounter, type StepCounter } from '../lib/steps';
 import { useHexes } from '../hooks/useHexes';
 import { useScreenAwake } from '../hooks/useScreenAwake';
 import { describeEvent, finishRide, sendPoints, startRide, type UploadPoint } from '../lib/api';
@@ -84,6 +85,8 @@ export default function RideScreen() {
   const lastFlushAt = useRef(0);
   const [follow, setFollow] = useState(true);
   const hexesRef = useRef(0);
+  const stepsRef = useRef<StepCounter | null>(null);
+  const [countingSteps, setCountingSteps] = useState(false);
   const [bottomH, setBottomH] = useState(0);
   const [topH, setTopH] = useState(140);
   const [bump] = useState(() => new Animated.Value(1));
@@ -145,6 +148,11 @@ export default function RideScreen() {
         const { rideId } = await startRide(sport);
         setRideId(rideId);
         rememberStandingBefore(rideId, sport, me);
+        // iPhone: count steps, so a slow bus or car can't take hexes. Asks for Motion access once.
+        if (!simulated) {
+          stepsRef.current = await startStepCounter();
+          setCountingSteps(!!stepsRef.current);
+        }
         runningSince.current = Date.now();
         setPhase('riding');
       } catch (e) {
@@ -220,6 +228,12 @@ export default function RideScreen() {
     if (!rideId || sending.current || buffer.current.length === 0) return true;
     sending.current = true;
     const batch = buffer.current.slice(0, 500);
+    // The step count goes on the newest point, if that point is fresh (the count is "now").
+    const newest = batch[batch.length - 1];
+    if (stepsRef.current && newest && newest.steps == null && Date.now() - newest.t < 15_000) {
+      const n = await stepsRef.current.read();
+      if (n != null) newest.steps = n;
+    }
     try {
       const res = await sendPoints(rideId, batch);
       buffer.current.splice(0, batch.length);
@@ -485,7 +499,9 @@ export default function RideScreen() {
               <Warning text="Locking your phone pauses recording. Set LOOP’s location to Always to keep going." action="Open Settings" onPress={() => Linking.openSettings()} />
             ) : null}
             {warning === 'vehicle' ? (
-              <Warning text="You’re moving at vehicle speed. Hexes don’t count on a bus, in a car or on a train. They count again 3 minutes after you’re back on foot." />
+              <Warning
+                text={`You seem to be on a bus, in a car or on a train. Hexes don’t count there. ${countingSteps ? 'They count again once you’re walking.' : 'They count again 3 minutes after you’re back on foot.'}`}
+              />
             ) : warning === 'offline' ? (
               <Warning text="You’re offline. Keep walking: your path is saved and sent when you’re back online. New hexes aren’t confirmed yet." />
             ) : warning === 'gps' ? (

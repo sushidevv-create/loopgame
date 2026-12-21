@@ -194,7 +194,7 @@ async function loadRide(db: Db, userId: string, rideId: unknown): Promise<Ride> 
   return data as Ride;
 }
 
-type IncomingPoint = { lat: number; lng: number; t: number; acc?: number | null; mocked?: boolean };
+type IncomingPoint = { lat: number; lng: number; t: number; acc?: number | null; steps?: number | null; mocked?: boolean };
 
 function cleanIncoming(raw: unknown, after: number): { points: IncomingPoint[]; mocked: boolean } {
   if (!Array.isArray(raw)) throw new HttpError(400, "points must be an array");
@@ -213,7 +213,8 @@ function cleanIncoming(raw: unknown, after: number): { points: IncomingPoint[]; 
     }
     if (t > now + 60_000 || t < now - MAX_POINT_AGE_MS || t <= after) continue;
     const acc = typeof p.acc === "number" && Number.isFinite(p.acc) ? p.acc : null;
-    points.push({ lat, lng, t, acc });
+    const steps = typeof p.steps === "number" && Number.isInteger(p.steps) && p.steps >= 0 && p.steps <= 1_000_000 ? p.steps : null;
+    points.push({ lat, lng, t, acc, steps });
   }
   points.sort((a, b) => a.t - b.t);
   return { points, mocked };
@@ -230,9 +231,9 @@ async function loadOpenTrail(db: Db, ride: Ride) {
     if (error) throw error;
     if (data) fromT = data.t - RULES.vehicleCooldownMs - RULES.vehicleHoldMs;
   }
-  const rows: { seq: number; lat: number; lng: number; t: number; accuracy: number | null }[] = [];
+  const rows: { seq: number; lat: number; lng: number; t: number; accuracy: number | null; steps: number | null }[] = [];
   for (let from = 0; ; from += PAGE) {
-    let q = db.from("ride_points").select("seq, lat, lng, t, accuracy").eq("ride_id", ride.id);
+    let q = db.from("ride_points").select("seq, lat, lng, t, accuracy, steps").eq("ride_id", ride.id);
     q = Number.isFinite(fromT) ? q.gte("t", fromT) : q.gte("seq", ride.trail_from_seq ?? 0);
     const { data, error } = await q.order("seq").range(from, from + PAGE - 1);
     if (error) throw error;
@@ -251,7 +252,8 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
   if (points.length) {
     for (const part of chunks(points, 500)) {
       const { error } = await db.from("ride_points").insert(
-        part.map((p) => ({ ride_id: ride.id, lat: p.lat, lng: p.lng, t: p.t, accuracy: p.acc })),
+        // `steps` only when the phone sent it, so phones without a step counter work either way.
+        part.map((p) => ({ ride_id: ride.id, lat: p.lat, lng: p.lng, t: p.t, accuracy: p.acc, ...(p.steps != null ? { steps: p.steps } : {}) })),
       );
       if (error) throw error;
     }
@@ -260,7 +262,7 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
   const { rows: trail, from } = await loadOpenTrail(db, ride);
   const lastT = points.length ? points[points.length - 1].t : (ride.last_point_t ?? 0);
   // The last minute is held back until it's clear the player wasn't getting into a vehicle.
-  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })), ride.sport, {
+  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy, steps: r.steps })), ride.sport, {
     from,
     settledT: final ? Infinity : lastT - RULES.vehicleHoldMs,
   });
