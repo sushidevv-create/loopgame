@@ -2,7 +2,7 @@
 // with a loop drawn round some of them. Pure SVG, works on phone and web.
 import { useEffect, useMemo, useState } from 'react';
 import Svg, { Circle, Path, Polyline } from 'react-native-svg';
-import { C } from '../lib/theme';
+import { C, routeColor } from '../lib/theme';
 
 type Variant = 'animated' | 'capture' | 'steal';
 
@@ -50,7 +50,8 @@ const loopPoints = (fraction: number) => {
   return pts.join(' ');
 };
 
-export function HexScene({ variant, width = W }: { variant: Variant; width?: number }) {
+export function HexScene({ variant, width = W, color = C.accent }: { variant: Variant; width?: number; color?: string }) {
+  const line = routeColor(color);
   const cells = useGrid();
   const [step, setStep] = useState(variant === 'animated' ? 0 : 100);
 
@@ -67,34 +68,34 @@ export function HexScene({ variant, width = W }: { variant: Variant; width?: num
   return (
     <Svg width={width} height={(width * H) / W} viewBox={`0 0 ${W} ${H}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {cells.map((c, i) => {
-        let color: string | null = null;
+        let tint: string | null = null;
         if (variant === 'steal') {
-          if (c.rivalZone && !c.inside) color = RIVAL;
-          if (c.inside) color = C.accent;
+          if (c.rivalZone && !c.inside) tint = RIVAL;
+          if (c.inside) tint = color;
         } else if (c.inside) {
           const order = (c.angle + Math.PI) / (2 * Math.PI);
-          if (order <= fill) color = C.accent;
+          if (order <= fill) tint = color;
         }
         return (
           <Path
             key={i}
             d={c.d}
-            fill={color ?? 'transparent'}
-            fillOpacity={color ? 0.55 : 0}
-            stroke={color ?? '#FFFFFF'}
-            strokeOpacity={color ? 0.9 : 0.07}
+            fill={tint ?? 'transparent'}
+            fillOpacity={tint ? 0.55 : 0}
+            stroke={tint ? routeColor(tint) : C.thumbGrid}
+            strokeOpacity={tint ? 0.6 : 1}
             strokeWidth={1}
           />
         );
       })}
-      <Polyline points={loopPoints(drawn)} fill="none" stroke={C.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+      <Polyline points={loopPoints(drawn)} fill="none" stroke={line} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
       {drawn < 1 ? (
         <Circle
           cx={W / 2 + 112 * Math.cos(Math.PI - drawn * Math.PI * 2)}
           cy={H / 2 + 68 * Math.sin(Math.PI - drawn * Math.PI * 2)}
           r={7}
-          fill={C.accent}
-          stroke={C.bg}
+          fill={line}
+          stroke={C.routeCasing}
           strokeWidth={3}
         />
       ) : null}

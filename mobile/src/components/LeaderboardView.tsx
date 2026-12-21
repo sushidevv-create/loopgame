@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Avatar } from './Avatar';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Body, Display, Muted } from './ui';
+import { Body, Muted } from './ui';
 import { useRoundCountdown } from '../hooks/useCountdown';
 import { getBlocks, getFollowingSeason, getFollowingToday, getSeasonLeaderboard, getTodayLeaderboard, type LeaderRow, type SeasonRow } from '../lib/api';
 import { SportSwitch } from './SportSwitch';
@@ -17,6 +17,22 @@ type Scope = 'following' | 'near' | 'global';
 type Row = { key: string; rank: number; name: string; color: string; sub: string; value: string; valueLabel: string; extra?: string; me: boolean };
 
 /** Today / season boards for the riders you follow, riders near you, or everyone. Tap a row for their profile. */
+/** "6 behind Maya", "Leading by 4", "Level with Tom", from the row above (or below, for 1st). */
+function gapLine(rows: LeaderRow[], i: number, me: string | null) {
+  const r = rows[i];
+  if (!r.hexes) return 'No hexes yet today';
+  const name = (x: LeaderRow) => (x.user_id === me ? 'you' : x.username);
+  if (i === 0) {
+    const next = rows[1];
+    if (!next) return 'Leading';
+    const gap = r.hexes - next.hexes;
+    return gap > 0 ? `Leading by ${gap}` : `Level with ${name(next)}`;
+  }
+  const above = rows[i - 1];
+  const gap = above.hexes - r.hexes;
+  return gap > 0 ? `${gap} behind ${name(above)}` : `Level with ${name(above)}`;
+}
+
 export function LeaderboardView() {
   const barSpace = useTabBarSpace();
   const me = useUserId();
@@ -33,12 +49,12 @@ export function LeaderboardView() {
 
   const toTodayRows = useCallback(
     (data: LeaderRow[], showPoints: boolean): Row[] =>
-      data.map((r) => ({
+      data.map((r, i) => ({
         key: r.user_id,
         rank: r.rank,
         name: r.user_id === me ? 'You' : r.username,
         color: r.color,
-        sub: r.hexes ? 'Holding territory' : 'No territory yet today',
+        sub: gapLine(data, i, me),
         value: String(r.hexes),
         valueLabel: 'hexes',
         extra: showPoints && r.points ? `+${r.points}` : undefined,
@@ -76,6 +92,12 @@ export function LeaderboardView() {
       // Players you blocked drop out of the open boards (they keep their rank numbers).
       const blocked = new Set((await getBlocks().catch(() => [])).map((b) => b.id));
       const visible = <T extends { user_id: string }>(xs: T[]) => xs.filter((x) => !blocked.has(x.user_id));
+      if (period === 'season' && s === 'near') {
+        setRiders(0);
+        setRows([]);
+        setNote('Nearby season ranks aren’t available. Try Following or Global.');
+        return;
+      }
       if (period === 'season') {
         const data = visible(await getSeasonLeaderboard(sport));
         setRiders(data.length);
@@ -135,7 +157,7 @@ export function LeaderboardView() {
               <Muted numberOfLines={1}>{item.sub}</Muted>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Display style={{ fontSize: 17 }}>{item.value}</Display>
+              <Text style={st.value}>{item.value}</Text>
               <Muted style={{ fontSize: 13 }}>{item.valueLabel}</Muted>
             </View>
             {showPointsColumn ? <Text style={[st.pts, { color: item.me ? C.text : C.textSoft }]}>{item.extra ?? ''}</Text> : null}
@@ -227,16 +249,17 @@ export function LeaderboardView() {
 const st = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  chip: { paddingHorizontal: 14, height: 38, borderRadius: 999, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, justifyContent: 'center', maxWidth: 220 },
+  value: { ...F.bodyBold, fontSize: 17, lineHeight: 22, color: C.text, fontVariant: ['tabular-nums'] },
+  chip: { paddingHorizontal: 16, height: 44, borderRadius: 999, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, justifyContent: 'center', maxWidth: 220 },
   chipOn: { backgroundColor: C.action, borderColor: C.action },
-  chipText: { ...F.bodySemi, fontSize: 13, color: C.textSoft },
+  chipText: { ...F.bodySemi, fontSize: 15, color: C.textSoft },
   segment: { flexDirection: 'row', padding: 4, borderRadius: 26, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border },
-  segBtn: { flex: 1, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  segBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: C.action },
   segText: { ...F.bodySemi, fontSize: 17, color: C.muted },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border },
   pinned: { borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg, paddingHorizontal: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  itemMe: { backgroundColor: C.accentSoft, borderLeftWidth: 3, borderLeftColor: C.accent, borderBottomColor: C.border },
+  itemMe: { backgroundColor: C.accentSoft, borderLeftWidth: 3, borderLeftColor: C.accentEdge, borderBottomColor: C.border },
   rank: { width: 26, ...F.display, fontSize: 17 },
   avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { ...F.bodyBold, fontSize: 13, color: C.accentInk },

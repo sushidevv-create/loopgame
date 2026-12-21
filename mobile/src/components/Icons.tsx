@@ -179,3 +179,21 @@ export const CameraIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) =>
     <Circle cx={12} cy={13} r={3.5} />
   </Svg>
 );
+
+export const ChevronIcon = ({ size = 18, color = '#fff', strokeWidth = 2 }: P) => (
+  <Svg {...base(size, color, strokeWidth)}>
+    <Path d="m9 5 7 7-7 7" />
+  </Svg>
+);
+
+export const PauseIcon = ({ size = 18, color = '#fff' }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M6 4h4v16H6zM14 4h4v16h-4z" fill={color} />
+  </Svg>
+);
+
+export const PlayIcon = ({ size = 18, color = '#fff' }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M7 4v16l13-8z" fill={color} />
+  </Svg>
+);

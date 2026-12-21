@@ -43,7 +43,11 @@ const DARK = {
   track: '#2A2D32',
   /** Small walk maps on cards. */
   thumbBg: '#111316',
-  thumbGrid: '#1F2328',
+  thumbGrid: '#30353C',
+  /** Under a walk's line on maps, so the line reads on any background. */
+  routeCasing: '#0E1116',
+  /** Thin edge on lime buttons (light mode needs it to stand off the page). */
+  accentEdge: '#C6F432',
   /** Behind sheets and the celebration. */
   scrim: 'rgba(0,0,0,0.6)',
   veil: 'rgba(14,17,22,0.88)',
@@ -72,7 +76,7 @@ const LIGHT: typeof DARK = {
   toastDetail: '#4B5320',
   danger: '#C0262D',
   dangerInk: '#FFFFFF',
-  warn: '#B4530A',
+  warn: '#994000',
   warnInk: '#FFFFFF',
   warnBg: '#FFF1E8',
   warnBorder: '#F5C6A5',
@@ -85,6 +89,8 @@ const LIGHT: typeof DARK = {
   track: '#E7E9EC',
   thumbBg: '#EEF0F2',
   thumbGrid: '#DDE0E4',
+  routeCasing: '#FFFFFF',
+  accentEdge: '#4B6B00',
   scrim: 'rgba(14,17,22,0.4)',
   veil: 'rgba(244,245,247,0.92)',
   mapButton: 'rgba(255,255,255,0.92)',
@@ -111,6 +117,18 @@ export const F = {
 /** Type sizes: 17 body (Apple's default), 13 labels. */
 export const T = { body: 17, label: 13, small: 13 };
 
+/** The type scale (size / line height). */
+export const TYPE = {
+  result: { fontSize: 48, lineHeight: 54, ...F.bodyBold, letterSpacing: -1 },
+  welcome: { fontSize: 34, lineHeight: 40, ...F.bodyBold, letterSpacing: -0.6 },
+  title: { fontSize: 32, lineHeight: 38, ...F.bodyBold, letterSpacing: -0.6 },
+  metric: { fontSize: 28, lineHeight: 34, ...F.bodyBold, fontVariant: ['tabular-nums'] },
+  section: { fontSize: 22, lineHeight: 28, ...F.bodyBold, letterSpacing: -0.3 },
+  body: { fontSize: 17, lineHeight: 22, ...F.body },
+  support: { fontSize: 15, lineHeight: 20, ...F.body },
+  label: { fontSize: 13, lineHeight: 18, ...F.body },
+} as const satisfies Record<string, TextStyle>;
+
 /** Territory colours riders can pick. */
 export const PALETTE = [
   { hex: '#C6F432', name: 'Lime' },
@@ -120,6 +138,25 @@ export const PALETTE = [
   { hex: '#F472B6', name: 'Pink' },
   { hex: '#2DD4BF', name: 'Teal' },
 ];
+
+/** Each territory colour's darker partner, for lines and text on the light theme. */
+const ROUTE_LIGHT: Record<string, string> = {
+  '#C6F432': '#4B6B00',
+  '#FF8A4C': '#A8430C',
+  '#5AA9FF': '#235E9E',
+  '#A78BFA': '#6440A5',
+  '#F472B6': '#A32761',
+  '#2DD4BF': '#006C65',
+};
+
+/** A player's colour as a line or text: the bright colour on dark, its darker partner on light. */
+export function routeColor(fill: string | null | undefined): string {
+  const f = (fill ?? PALETTE[0].hex).toUpperCase();
+  return SCHEME === 'light' ? (ROUTE_LIGHT[f] ?? f) : f;
+}
+
+/** The colour's name, for screen readers and the colour picker. */
+export const colourName = (hex: string) => PALETTE.find((p) => p.hex.toLowerCase() === hex.toLowerCase())?.name ?? 'Custom';
 
 /** Points for the daily top 10 (must match close_round in the database). */
 export const POINTS = [100, 80, 65, 50, 40, 30, 25, 20, 15, 10];

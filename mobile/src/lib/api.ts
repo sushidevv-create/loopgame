@@ -105,7 +105,7 @@ export async function getRecentRides(userId: string): Promise<RideRow[]> {
     .select('id, started_at, ended_at, distance_m, hexes_captured, loops_closed, source, status, sport')
     .eq('user_id', userId)
     .order('started_at', { ascending: false })
-    .limit(10);
+    .limit(30);
   if (error) throw new Error(error.message);
   return (data ?? []) as RideRow[];
 }

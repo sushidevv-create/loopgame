@@ -24,6 +24,8 @@ RIDERS = {r["id"]: r for r in FX["riders"]}
 os.makedirs(SHOTS, exist_ok=True)
 CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
 CENTER = {"latitude": 52.3676, "longitude": 4.9041}
+# APPEARANCE=dark (or light) runs the checks in that theme; its screenshots get a -dark / -light suffix.
+APPEARANCE = os.environ.get("APPEARANCE")
 
 
 def jwt(sub):
@@ -206,6 +208,8 @@ def new_page(browser, backend, signed_in=True, first_capture_done=True, location
         init += "localStorage.setItem('loop.firstCaptureDone','1');"
     if location_ok:
         init += "localStorage.setItem('loop.locationOk','1');"
+    if APPEARANCE:
+        init += f"localStorage.setItem('loop.appearance',{json.dumps(APPEARANCE)});"
     ctx.add_init_script(init)
     ctx.route(f"{SUPA}/**", backend.handle)
     ctx.route("https://tiles.openfreemap.org/**", backend.handle)
@@ -226,7 +230,7 @@ def shot(page, name, wait_text=None, settle=1.5):
         page.get_by_text(wait_text, exact=False).first.wait_for(timeout=20000)
     time.sleep(settle)
     try:
-        page.screenshot(path=os.path.join(SHOTS, f"{name}.png"), animations="disabled", timeout=90000)
+        page.screenshot(path=os.path.join(SHOTS, f"{name}{'-' + APPEARANCE if APPEARANCE else ''}.png"), animations="disabled", timeout=90000)
         print("shot", name)
     except Exception as e:
         print("shot skipped (slow renderer):", name, str(e)[:80])
@@ -327,8 +331,9 @@ def main():
             name[0] = "map"
             page.goto(BASE + "/")
             shot(page, "10b-home-feed", "Took 7 hexes from", settle=3)
+            page.get_by_text("hexes held").first.wait_for(timeout=10000)
             page.goto(BASE + "/activity/ride-456")
-            shot(page, "10c-activity-followed", "first and last 200 m", settle=6)
+            shot(page, "10c-activity-followed", "The start and end are hidden", settle=6)
             page.goto(BASE + "/rider/22222222-2222-4222-8222-222222222222")
             shot(page, "10d-rider-profile", "Follows you", settle=2)
             page.goto(BASE + "/search")
@@ -367,19 +372,21 @@ def main():
             time.sleep(2)
             page.get_by_role("button", name="Record", exact=True).last.click()
             page.get_by_role("button", name="Start Walk").click()
-            page.get_by_text("Recording, Walk", exact=True).wait_for(timeout=20000)
+            page.get_by_text("Recording", exact=True).wait_for(timeout=20000)
             # ride a small loop: ~15 m steps every 1.2 s
             import math
             lat0, lng0 = CENTER["latitude"] - 0.0012, CENTER["longitude"] - 0.002
             # ~4.5 m per second ≈ 16 km/h, a fast run (walking is the only game for now; 20 km/h is the cap)
+            seen_first = False
             for i in range(40):
+                if not seen_first and page.get_by_text("You took your first").count():
+                    seen_first = True
+                    page.screenshot(path=os.path.join(SHOTS, "18-ride-first-hexes.png"))
                 a = i / 48 * 2 * math.pi
                 ctx.set_geolocation({"latitude": lat0 + 0.0011 * math.sin(a), "longitude": lng0 + 0.0018 * (1 - math.cos(a)), "accuracy": 8})
                 time.sleep(2.0)
-            shot(page, "17-ride", "Close your loop", settle=1)
-            page.get_by_text("Your first territory").wait_for(timeout=20000)
-            shot(page, "18-ride-celebration", None, settle=1)
-            page.get_by_role("button", name="Keep going").click()
+            shot(page, "17-ride", "from your start", settle=1)
+            assert seen_first, "the first-hexes notice shows above the controls"
             page.on("requestfailed", lambda r: print("   reqfailed", r.url[:80], r.failure))
             page.on("request", lambda r: print("   req", r.method, r.url[-40:], (r.post_data or "")[:60]) if "functions" in r.url else None)
             page.on("console", lambda m: print("   console", m.type, m.text[:200]) if "WebSocket" not in m.text else None)
@@ -389,7 +396,7 @@ def main():
             print("  location.href:", page.evaluate("location.href"), "history.length:", page.evaluate("history.length"))
             print("  url after finish:", page.url, "| actions:", [c[1] for c in b.calls if c[0] == "ACTION"])
             assert "/activity/" in page.url, "Finish opens the activity page"
-            page.get_by_text("Loops closed").wait_for(timeout=15000)
+            page.get_by_text("hexes taken").first.wait_for(timeout=15000)
             page.screenshot(path=os.path.join(SHOTS, "19-after-finish.png"))
             ctx.close()
 

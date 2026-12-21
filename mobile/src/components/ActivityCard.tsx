@@ -1,13 +1,13 @@
-// One ride as a feed card: who and when, a title, a stats row and the trail map.
-import { Avatar } from './Avatar';
+// One walk as a feed card: who walked and what they took, then the map, then distance, time and loops.
+// The walker and the walk are separate buttons: the header opens the profile, the rest opens the walk.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { RideRow } from '../lib/api';
 import { formatDuration, km, rideDateLabel } from '../lib/geo';
-import { C, F } from '../lib/theme';
+import { C, F, routeColor, TYPE } from '../lib/theme';
 import type { LatLng } from '../lib/types';
-import { BikeIcon, FootIcon } from './Icons';
+import { Avatar } from './Avatar';
 import { TrailThumb } from './TrailThumb';
-import { Body, Display, Muted } from './ui';
 
 /** "Morning ride", "Evening walk"… from the start time and sport. */
 export function activityTitle(r: Pick<RideRow, 'started_at' | 'sport'>) {
@@ -22,10 +22,12 @@ type Props = {
   ride: RideRow;
   rider: { id?: string; name: string; color: string };
   trail?: LatLng[] | null;
+  /** The trail is your own full one from this phone (not a shared preview). */
+  own?: boolean;
   /** Who this ride took hexagons from. */
   stolen?: { username: string; count: number }[];
   onPress?: () => void;
-  /** Tapping the avatar or name opens the rider's profile. */
+  /** Tapping the walker opens their profile. */
   onPressRider?: () => void;
 };
 
@@ -37,55 +39,74 @@ export function stolenLine(stolen: { username: string; count: number }[] | undef
   return `Took ${first.count} hex${first.count === 1 ? '' : 'es'} from ${first.username}${tail.length ? `, ${tail.join(', ')}` : ''}`;
 }
 
-export function ActivityCard({ ride, rider, trail, stolen, onPress, onPressRider }: Props) {
-  const title = activityTitle(ride);
-  const steals = stolenLine(stolen);
+/** A filled hexagon in a player's colour. */
+export function HexDot({ color, size = 16 }: { color: string; size?: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`} onPress={onPress} style={st.card}>
-      {trail ? <TrailThumb points={trail} color={rider.color} radius={0} height={160} /> : null}
-      <View style={st.body}>
-        <Pressable
-          accessibilityRole={onPressRider ? 'link' : undefined}
-          accessibilityLabel={onPressRider ? `Open ${rider.name}’s profile` : undefined}
-          onPress={onPressRider}
-          disabled={!onPressRider}
-          style={st.who}
-        >
-          <Avatar id={rider.id} name={rider.name} color={rider.color} size={28} />
-          <Muted numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
-            {rider.name}, {rideDateLabel(ride.started_at)}
-            {ride.status === 'active' ? ', in progress' : ''}
-          </Muted>
-          {ride.sport === 'foot' ? <FootIcon size={16} color={C.muted} /> : <BikeIcon size={16} color={C.muted} />}
-        </Pressable>
-        <Display style={{ fontSize: 20 }} numberOfLines={1}>
-          {title}
-        </Display>
-        <View style={st.stats}>
-          <Stat label="Distance" value={`${km(ride.distance_m)} km`} />
-          <Stat label="Time" value={ride.status === 'active' ? '—' : formatDuration(rideMs(ride))} />
-          <Stat label="Hexes" value={`+${ride.hexes_captured}`} />
-        </View>
-        {steals ? <Body style={{ fontSize: 15, color: C.textSoft }}>{steals}</Body> : null}
-      </View>
-    </Pressable>
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3z" fill={color} stroke={routeColor(color)} strokeWidth={1.5} strokeLinejoin="round" />
+    </Svg>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+export function ActivityCard({ ride, rider, trail, own, stolen, onPress, onPressRider }: Props) {
+  const title = activityTitle(ride);
+  const steals = stolenLine(stolen);
+  const live = ride.status === 'active';
+  const loops = `${ride.loops_closed} loop${ride.loops_closed === 1 ? '' : 's'} closed`;
   return (
-    <View style={{ flex: 1 }}>
-      <Muted style={{ fontSize: 13 }}>{label}</Muted>
-      <Text style={{ ...F.bodyBold, fontSize: 19, color: C.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
+    <View style={st.card}>
+      <Pressable
+        accessibilityRole={onPressRider ? 'link' : undefined}
+        accessibilityLabel={onPressRider ? (rider.name === 'You' ? 'Your profile' : `Open ${rider.name}’s profile`) : undefined}
+        onPress={onPressRider}
+        disabled={!onPressRider}
+        style={({ pressed }) => [st.head, pressed && { opacity: 0.7 }]}
+      >
+        <Avatar id={rider.id} name={rider.name} color={rider.color} size={40} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.name} numberOfLines={1}>
+            {rider.name}
+          </Text>
+          <Text style={st.when} numberOfLines={2}>
+            {rideDateLabel(ride.started_at)} · {live ? 'Walking now' : title}
+          </Text>
+        </View>
+        <View style={st.score}>
+          <HexDot color={rider.color} />
+          <Text style={st.scoreText}>+{ride.hexes_captured}</Text>
+          <Text style={st.scoreUnit}>hexes</Text>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${rider.name === 'You' ? 'Your' : `${rider.name}’s`} ${title.toLowerCase()}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`}
+        onPress={onPress}
+        style={({ pressed }) => pressed && { opacity: 0.85 }}
+      >
+        {trail ? <TrailThumb points={trail} color={rider.color} radius={0} height={160} own={own} /> : null}
+        <View style={st.stats}>
+          <Text style={st.stat}>{km(ride.distance_m)} km</Text>
+          <View style={st.sep} />
+          <Text style={st.stat}>{live ? '—' : formatDuration(rideMs(ride))}</Text>
+          <View style={st.sep} />
+          <Text style={st.stat}>{loops}</Text>
+        </View>
+        {steals ? <Text style={st.steals}>{steals}</Text> : null}
+      </Pressable>
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  card: { backgroundColor: C.panel, borderRadius: 24, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
-  body: { padding: 16, gap: 10 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
-  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { ...F.bodyBold, fontSize: 13, color: C.accentInk },
-  stats: { flexDirection: 'row', gap: 8 },
+  card: { backgroundColor: C.panel, borderRadius: 20, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 16, paddingVertical: 12 },
+  name: { ...F.bodySemi, fontSize: 17, lineHeight: 22, color: C.text },
+  when: { ...TYPE.label, color: C.muted },
+  score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  scoreText: { ...F.bodyBold, fontSize: 17, lineHeight: 22, color: C.text, fontVariant: ['tabular-nums'] },
+  scoreUnit: { ...F.bodyBold, fontSize: 17, lineHeight: 22, color: C.text },
+  stats: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 16 },
+  stat: { flex: 1, textAlign: 'center', ...F.bodySemi, fontSize: 15, lineHeight: 20, color: C.text, fontVariant: ['tabular-nums'] },
+  sep: { width: 1, height: 20, backgroundColor: C.divider },
+  steals: { ...TYPE.support, color: C.textSoft, paddingHorizontal: 16, paddingBottom: 14, marginTop: -4 },
 });

@@ -118,28 +118,27 @@ def main():
 
         # 3. Demo walk until the first capture (walking is the only game for now).
         start_sim(page, "foot")
-        page.get_by_text("Demo, Walk").wait_for(timeout=20000)
+        page.get_by_text("Demo walk", exact=True).wait_for(timeout=20000)
         # Live preview: before the loop closes, the screen counts what closing now would capture.
-        page.get_by_text(re.compile(r"\+\d+ hexes if you close now")).wait_for(timeout=150000)
-        print("live preview:", page.get_by_text(re.compile(r"if you close now")).first.inner_text())
+        page.get_by_text(re.compile(r"Close the loop for about \d+ more hex")).wait_for(timeout=150000)
+        print("live preview:", page.get_by_text(re.compile(r"Close the loop for about")).first.inner_text())
         shot(page, "demo-2b-live-preview", settle=0)
         try:
-            page.get_by_text("Your first territory").wait_for(timeout=150000)
+            page.get_by_text("Loop closed").first.wait_for(timeout=150000)
         except Exception:
             shot(page, "demo-FAIL-no-capture", settle=0)
             print(page.locator("body").inner_text()[:600])
             raise
         shot(page, "demo-3-first-capture", settle=0.5)
-        page.get_by_role("button", name="Keep going").click()
         time.sleep(25)
         shot(page, "demo-4-walking", settle=0.5)
         hexes = page.get_by_text(re.compile(r"^\+\d+$")).first.inner_text()
         print("walk so far:", hexes)
         page.get_by_role("button", name="Finish walk").click()
         # Finishing opens the activity page: title, stats and the trail map.
-        page.get_by_text(re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) walk$")).first.wait_for(timeout=20000)
-        page.get_by_text("Loops closed").wait_for(timeout=10000)
-        assert page.get_by_label("Map of this walk").count() >= 1
+        page.get_by_text("Walk summary").first.wait_for(timeout=20000)
+        page.get_by_text("hexes taken").first.wait_for(timeout=10000)
+        assert page.get_by_label("Map of your route").count() >= 1
         time.sleep(10)
         shot(page, "demo-5-activity", settle=1)
         page.goto(BASE + "/map")
@@ -199,7 +198,7 @@ def main():
         shot(page, "demo-9-followers", settle=1)
 
         # 5c. Home feed includes riders you follow.
-        titles = re.compile(r"^(Morning|Lunch|Afternoon|Evening|Night) (walk|ride)$")
+        titles = re.compile(r"· ((Morning|Lunch|Afternoon|Evening|Night) (walk|ride)|Walking now)$")
         cards = 0
         for _ in range(10):
             page.goto(BASE + "/")
@@ -217,7 +216,7 @@ def main():
         assert cards > 2, "followed riders' activities show on Home"
         shot(page, "demo-5f-home-following", settle=2)
         # An activity from someone you follow, then their profile from the sheet.
-        page.get_by_label(re.compile(r"(walk|ride), [\d.]+ km")).filter(has_not_text="You").first.click()
+        page.get_by_label(re.compile(r"^(?!Your ).+’s \w+ (walk|ride), [\d.]+ km")).first.click()
         page.get_by_text("Distance").first.wait_for(timeout=20000)
         time.sleep(18)  # software-rendered map
         shot(page, "demo-5g-activity-other", settle=1)

@@ -4,7 +4,7 @@
 // because its module build can't go through the app bundler.
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { C, F, SCHEME } from '../lib/theme';
+import { C, F, routeColor, SCHEME } from '../lib/theme';
 import type { LatLng, MapRegion } from '../lib/types';
 import type { PreviewHex } from '../lib/preview';
 import type { GameMapProps } from './GameMap.types';
@@ -18,8 +18,6 @@ const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 // The map follows the app's Light / Dark setting; the light style doubles as the fallback.
 const STYLE = SCHEME === 'light' ? LIGHT_STYLE : DARK_STYLE;
 const FALLBACK_STYLE = LIGHT_STYLE;
-// Lime lines disappear on the pale light map, so they turn dark olive there.
-const LINE = SCHEME === 'light' ? C.accentText : C.accent;
 
 // Map credits: the OpenStreetMap licence and the OpenMapTiles schema both require these two on
 // screen. The tile host's own name isn't required, so it's left out.
@@ -39,8 +37,8 @@ const CLOSE_DIST_M = 35;
 /** Metres → pixels at a zoom level (MapLibre's 512 px tiles). */
 const metresToPx = (m: number, lat: number, zoom: number) => m / ((40075016 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom));
 
-/** Start marker: an open triangle in the accent colour. */
-function startTriangle(): ImageData {
+/** Start marker: an open triangle in the player's line colour. */
+function startTriangle(line: string): ImageData {
   const size = 64;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -54,7 +52,7 @@ function startTriangle(): ImageData {
   g.fillStyle = 'rgba(14,17,22,0.85)';
   g.fill();
   g.lineWidth = 6;
-  g.strokeStyle = C.accent;
+  g.strokeStyle = line;
   g.stroke();
   return g.getImageData(0, 0, size, size);
 }
@@ -118,6 +116,7 @@ export function GameMap({
   onUserPan,
   user,
   trail,
+  color,
   trailColor,
   closeLine,
   trailStart,
@@ -130,6 +129,14 @@ export function GameMap({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const cb = useRef({ onRegionChange, onUserPan });
+  // Your colour fills; lines use its darker partner on the light map so they stay readable.
+  const fill = color ?? C.accent;
+  const line = routeColor(trailColor ?? fill);
+  const ownLine = routeColor(fill);
+  const paint = useRef({ fill, line, ownLine });
+  useEffect(() => {
+    paint.current = { fill, line, ownLine };
+  });
   useEffect(() => {
     cb.current = { onRegionChange, onUserPan };
   });
@@ -186,7 +193,7 @@ export function GameMap({
           m.addSource('trail', { type: 'geojson', data: empty });
           m.addSource('close', { type: 'geojson', data: empty });
           m.addSource('points', { type: 'geojson', data: empty });
-          if (!m.hasImage('start-triangle')) m.addImage('start-triangle', startTriangle(), { pixelRatio: 2 });
+          if (!m.hasImage('start-triangle')) m.addImage('start-triangle', startTriangle(paint.current.ownLine), { pixelRatio: 2 });
           m.addLayer({
             id: 'hex-fill',
             type: 'fill',
@@ -205,33 +212,41 @@ export function GameMap({
             id: 'preview-fill',
             type: 'fill',
             source: 'preview',
-            paint: { 'fill-color': C.accent, 'fill-opacity': 0.16 },
+            paint: { 'fill-color': paint.current.fill, 'fill-opacity': 0.2 },
           });
           m.addLayer({
             id: 'preview-edge',
             type: 'line',
             source: 'preview',
-            paint: { 'line-color': LINE, 'line-opacity': 0.55, 'line-width': 1, 'line-dasharray': [2, 2] },
+            paint: { 'line-color': paint.current.ownLine, 'line-opacity': 0.7, 'line-width': 1, 'line-dasharray': [2, 2] },
           });
           // The moment of capture: the new hexes flash solid, then settle into normal territory.
           m.addLayer({
             id: 'flash-fill',
             type: 'fill',
             source: 'flash',
-            paint: { 'fill-color': C.accent, 'fill-opacity': 0 },
+            paint: { 'fill-color': paint.current.fill, 'fill-opacity': 0 },
+          });
+          // The walk: a 4.5 px line in the player's colour over an 8.5 px casing, readable on any street.
+          m.addLayer({
+            id: 'trail-casing',
+            type: 'line',
+            source: 'trail',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': C.routeCasing, 'line-width': 8.5 },
           });
           m.addLayer({
             id: 'trail',
             type: 'line',
             source: 'trail',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': LINE, 'line-width': 5 },
+            paint: { 'line-color': paint.current.line, 'line-width': 4.5 },
           });
           m.addLayer({
             id: 'close',
             type: 'line',
             source: 'close',
-            paint: { 'line-color': LINE, 'line-width': 2.5, 'line-dasharray': [2, 2] },
+            paint: { 'line-color': paint.current.ownLine, 'line-width': 2.5, 'line-dasharray': [2, 2] },
           });
           // Where the loop started: the ring is the real 35 m closing zone, the triangle marks the start.
           m.addLayer({
@@ -241,9 +256,9 @@ export function GameMap({
             filter: ['==', ['get', 'kind'], 'start'],
             paint: {
               'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, ['get', 'r10'], 20, ['get', 'r20']],
-              'circle-color': C.accent,
-              'circle-opacity': 0.08,
-              'circle-stroke-color': C.accent,
+              'circle-color': paint.current.fill,
+              'circle-opacity': 0.1,
+              'circle-stroke-color': paint.current.ownLine,
               'circle-stroke-width': 2,
             },
           });
@@ -259,14 +274,14 @@ export function GameMap({
             type: 'circle',
             source: 'points',
             filter: ['==', ['get', 'kind'], 'user'],
-            paint: { 'circle-radius': 18, 'circle-color': C.accent, 'circle-opacity': 0.18 },
+            paint: { 'circle-radius': 18, 'circle-color': paint.current.fill, 'circle-opacity': 0.22 },
           });
           m.addLayer({
             id: 'dots',
             type: 'circle',
             source: 'points',
             filter: ['==', ['get', 'kind'], 'user'],
-            paint: { 'circle-radius': 7, 'circle-color': C.accent, 'circle-stroke-color': C.bg, 'circle-stroke-width': 3 },
+            paint: { 'circle-radius': 7, 'circle-color': paint.current.ownLine, 'circle-stroke-color': C.routeCasing, 'circle-stroke-width': 3 },
           });
           setReady(true);
         };
@@ -359,8 +374,26 @@ export function GameMap({
         ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: trail.map(lngLat) } }
         : empty,
     );
-    if (ready) map.current?.setPaintProperty('trail', 'line-color', trailColor ?? C.accent);
-  }, [ready, trail, trailColor]);
+  }, [ready, trail]);
+
+  // The player's colour can arrive after the map (profile still loading): repaint when it does.
+  useEffect(() => {
+    const m = ready ? map.current : null;
+    if (!m) return;
+    const set = (layer: string, prop: Parameters<MlMap['setPaintProperty']>[1], value: string) => {
+      if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
+    };
+    set('trail', 'line-color', line);
+    set('close', 'line-color', ownLine);
+    set('preview-fill', 'fill-color', fill);
+    set('preview-edge', 'line-color', ownLine);
+    set('flash-fill', 'fill-color', fill);
+    set('start-ring', 'circle-color', fill);
+    set('start-ring', 'circle-stroke-color', ownLine);
+    set('halo', 'circle-color', fill);
+    set('dots', 'circle-color', ownLine);
+    if (m.hasImage('start-triangle')) m.updateImage('start-triangle', startTriangle(ownLine));
+  }, [ready, fill, line, ownLine]);
 
   useEffect(() => {
     const src = ready ? (map.current?.getSource('close') as GeoJSONSource | undefined) : undefined;

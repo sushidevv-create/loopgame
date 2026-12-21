@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GameMap } from '../components/GameMap';
 import type { GameMapHandle } from '../components/GameMap.types';
-import { BikeIcon, CloseIcon, FootIcon } from '../components/Icons';
+import { BikeIcon, CheckIcon, CloseIcon, FootIcon } from '../components/Icons';
 import { Muted } from '../components/ui';
 import { useHexes } from '../hooks/useHexes';
 import { updateProfile } from '../lib/api';
@@ -14,7 +14,7 @@ import { notify } from '../lib/dialog';
 import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
 import { currentPosition } from '../lib/location';
 import { SPORT_LABEL, SPORTS, useSport } from '../lib/sport';
-import { C, F, PALETTE } from '../lib/theme';
+import { C, colourName, F, PALETTE } from '../lib/theme';
 import { regionAround, WORLD, type LatLng, type MapRegion } from '../lib/types';
 
 export default function RecordScreen() {
@@ -62,6 +62,7 @@ export default function RecordScreen() {
         ref={map}
         hexes={visible}
         me={me}
+        color={color}
         initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD}
         onRegionChange={setRegion}
         user={here}
@@ -97,7 +98,7 @@ export default function RecordScreen() {
         <View style={st.colours}>
           <View style={st.colourHead}>
             <Text style={st.colourLabel}>Your colour</Text>
-            <Muted>All your hexes use it</Muted>
+            <Muted>{colourName(color)}, on all your hexes</Muted>
           </View>
           <View style={st.swatches} accessibilityRole="radiogroup" accessibilityLabel="Your colour">
             {PALETTE.map((p) => {
@@ -111,7 +112,9 @@ export default function RecordScreen() {
                   aria-checked={on}
                   onPress={() => pickColor(p.hex)}
                   style={[st.swatch, { backgroundColor: p.hex }, on && st.swatchOn]}
-                />
+                >
+                  {on ? <CheckIcon size={18} color={C.accentInk} /> : null}
+                </Pressable>
               );
             })}
           </View>
@@ -150,7 +153,7 @@ const st = StyleSheet.create({
   colourHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   colourLabel: { ...F.bodySemi, fontSize: 15, color: C.textSoft },
   swatches: { flexDirection: 'row', justifyContent: 'space-between' },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent' },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchOn: { borderColor: C.bg, outlineColor: C.text, outlineWidth: 2, outlineOffset: 2 },
   pills: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   pill: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: C.border, backgroundColor: C.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

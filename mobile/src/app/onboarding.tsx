@@ -183,7 +183,7 @@ export default function Onboarding() {
         {step === 'location' ? (
           <Section
             title="Allow location"
-            text="LOOP uses your location to draw your trail and capture hexagons. Other players see your territory, never your live position or your routes."
+            text="LOOP uses your location to draw your path and take hexagons. No one sees where you are while you walk. After you finish, people who can see your walks see a simplified map, with the start and end hidden."
           >
             {locationNote ? <Body style={{ color: C.warn }}>{locationNote}</Body> : null}
             {error ? <Body style={{ color: C.danger }}>{error}</Body> : null}

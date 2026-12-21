@@ -86,7 +86,7 @@ export function Toast({ title, detail, kind = 'good' }: { title: string; detail?
   return (
     <View style={[s.toast, !good && { backgroundColor: C.warnBg, borderColor: C.warnBorder }]}>
       <View style={[s.toastIcon, !good && { backgroundColor: C.warn }]}>
-        {good ? <CheckIcon color={C.accentInk} /> : <AlertIcon color={C.accentInk} />}
+        {good ? <CheckIcon color={C.accentInk} /> : <AlertIcon color={C.warnInk} />}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ ...F.bodyBold, color: C.text, fontSize: T.body, lineHeight: 22 }}>{title}</Text>
@@ -125,7 +125,7 @@ export const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
   },
-  buttonRecord: { backgroundColor: C.accent },
+  buttonRecord: { backgroundColor: C.accent, borderWidth: 1, borderColor: C.accentEdge },
   buttonPrimary: { backgroundColor: C.action },
   buttonSecondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.borderStrong },
   buttonText: { ...F.bodyBold, fontSize: 17 },

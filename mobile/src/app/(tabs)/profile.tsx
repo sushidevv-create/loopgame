@@ -34,6 +34,7 @@ import { RiderHeader } from '../../components/RiderHeader';
 import { setKnownAvatar } from '../../components/Avatar';
 import { Sheet } from '../../components/Sheet';
 import { CameraIcon, BlockIcon } from '../../components/Icons';
+import { WeekChart } from '../../components/WeekChart';
 import { inviteUrl, shareProfile } from '../../lib/invite';
 import { signOutOrReset, useAuth, useUserId } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../../lib/demo/flag';
@@ -76,6 +77,8 @@ export default function YouScreen() {
   const [photoMenu, setPhotoMenu] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const hideSave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideSaved = useRef(200);
+  const [hideSaving, setHideSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -90,6 +93,7 @@ export default function YouScreen() {
         getMySettings(),
       ]);
       setHideM(mine.hide_m);
+      hideSaved.current = mine.hide_m;
       setKnownAvatar(me, mine.avatar_path);
       setProfile(p);
       setStats(s);
@@ -178,8 +182,18 @@ export default function YouScreen() {
     const m = Math.max(0, Math.min(5000, next));
     setHideM(m);
     if (hideSave.current) clearTimeout(hideSave.current);
-    hideSave.current = setTimeout(() => {
-      setHideDistance(m).catch((e) => notify('Couldn’t save that', e instanceof Error ? e.message : String(e)));
+    setHideSaving(true);
+    hideSave.current = setTimeout(async () => {
+      try {
+        await setHideDistance(m);
+        hideSaved.current = m;
+      } catch (e) {
+        // Show the setting that's really in force, and say why the change didn't stick.
+        setHideM(hideSaved.current);
+        notify('Couldn’t save that', `${e instanceof Error ? e.message : String(e)} Your walks still hide ${hideSaved.current ? distanceText(hideSaved.current) : 'nothing'}.`);
+      } finally {
+        setHideSaving(false);
+      }
     }, 500);
   }
 
@@ -232,7 +246,7 @@ export default function YouScreen() {
                     onSubmitEditing={saveName}
                   />
                   <Pressable accessibilityRole="button" onPress={saveName} style={st.smallBtn}>
-                    <Text style={{ ...F.bodyBold, color: C.accentInk }}>Save</Text>
+                    <Text style={{ ...F.bodyBold, color: C.actionInk }}>Save</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -300,7 +314,7 @@ export default function YouScreen() {
               </View>
             ) : null}
             {rides.map((r) => (
-              <ActivityCard key={r.id} ride={r} rider={card} trail={trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
+              <ActivityCard key={r.id} ride={r} rider={card} trail={trails[r.id]} own={!!trails[r.id]} onPress={() => router.push({ pathname: '/activity/[id]', params: { id: r.id } })} />
             ))}
           </View>
         ) : null}
@@ -309,6 +323,7 @@ export default function YouScreen() {
 
         {tab === 'stats' ? (
           <View style={{ gap: 18 }}>
+            <WeekChart rides={rides} color={color} />
             <View style={st.grid}>
               <StatCard label="Season points" value={String(stats?.season_points ?? 0)} color={color} />
               <StatCard label="Season rank" value={stats?.season_rank ? `#${stats.season_rank}` : '—'} />
@@ -347,9 +362,12 @@ export default function YouScreen() {
                 <Pressable accessibilityRole="button" accessibilityLabel="Hide less" disabled={hideM <= 0} onPress={() => changeHide(hideM - (hideM > 1000 ? 500 : 100))} style={[st.stepBtn, hideM <= 0 && { opacity: 0.4 }]}>
                   <Text style={st.stepSign}>−</Text>
                 </Pressable>
-                <Text style={st.stepValue} accessibilityLiveRegion="polite">
-                  {hideM === 0 ? 'Off' : distanceText(hideM)}
-                </Text>
+                <View style={{ flex: 1, alignItems: 'center' }}>
+                  <Text style={st.stepValue} accessibilityLiveRegion="polite">
+                    {hideM === 0 ? 'Off' : distanceText(hideM)}
+                  </Text>
+                  <Muted style={{ fontSize: 13 }}>{hideSaving ? 'Saving…' : 'Saved'}</Muted>
+                </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Hide more" disabled={hideM >= 5000} onPress={() => changeHide(hideM + (hideM >= 1000 ? 500 : 100))} style={[st.stepBtn, hideM >= 5000 && { opacity: 0.4 }]}>
                   <Text style={st.stepSign}>+</Text>
                 </Pressable>

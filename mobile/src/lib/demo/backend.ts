@@ -488,7 +488,7 @@ export async function updateProfile(_id: string, patch: Partial<Pick<Profile, 'u
 
 export async function getRecentRides(): Promise<RideRow[]> {
   const s = await load();
-  return s.rides.slice(0, 10).map(({ trail: _t, banked: _b, lastT: _l, ...r }) => r);
+  return s.rides.slice(0, 30).map(({ trail: _t, banked: _b, lastT: _l, ...r }) => r);
 }
 
 /** Riders you follow (accepted). */

@@ -11,7 +11,7 @@ import { Body, Button, Card, Dot, Muted } from '../../components/ui';
 import { useRoundCountdown } from '../../hooks/useCountdown';
 import { useHexes } from '../../hooks/useHexes';
 import { getMyToday, getTodayLeaderboard, type LeaderRow, type MyToday } from '../../lib/api';
-import { useUserId } from '../../lib/auth';
+import { useUserId, useAuth } from '../../lib/auth';
 import { DEMO, DEMO_FALLBACK, onDemoChange } from '../../lib/demo/flag';
 import { useSport } from '../../lib/sport';
 import { notify } from '../../lib/dialog';
@@ -26,6 +26,7 @@ export default function MapScreen() {
   const me = useUserId();
   const { sport } = useSport();
   const map = useRef<GameMapHandle>(null);
+  const myColor = useAuth().profile?.color ?? C.accent;
   const [region, setRegion] = useState<MapRegion | null>(null);
   const [here, setHere] = useState<LatLng | null>(null);
   const [location, setLocation] = useState<'unknown' | 'ok' | 'ask' | 'blocked'>('unknown');
@@ -115,7 +116,7 @@ export default function MapScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <GameMap ref={map} hexes={visible} me={me} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={(bottomH || barSpace + 80) + 8} />
+      <GameMap ref={map} hexes={visible} me={me} color={myColor} initialRegion={here ? regionAround(here) : DEMO ? regionAround(DEMO_FALLBACK) : WORLD} onRegionChange={setRegion} user={here} bottomInset={(bottomH || barSpace + 80) + 8} />
 
       <SafeAreaView edges={['top']} style={st.top} pointerEvents="box-none">
         <View style={st.row} pointerEvents="box-none">
@@ -165,7 +166,7 @@ export default function MapScreen() {
           {rivals.length ? (
             <View style={st.legend}>
               <View style={st.legendItem}>
-                <Dot color={C.accent} size={10} />
+                <Dot color={myColor} size={10} />
                 <Text style={st.legendText}>You</Text>
               </View>
               {rivals.map((r) => (

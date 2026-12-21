@@ -1,27 +1,27 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 import { GameMap, type GameMapHandle } from '../components/GameMap';
-import { HexScene } from '../components/HexScene';
-import { AlertIcon, LocateIcon } from '../components/Icons';
+import { AlertIcon, LocateIcon, PauseIcon, PlayIcon } from '../components/Icons';
 import { Body, Button, Display, Muted, Toast } from '../components/ui';
+import { successFeedback, tapFeedback, useReduceMotion } from '../lib/feedback';
+import { rememberStandingBefore } from '../lib/rankUp';
 import { useHexes } from '../hooks/useHexes';
 import { useScreenAwake } from '../hooks/useScreenAwake';
 import { describeEvent, finishRide, sendPoints, startRide, type UploadPoint } from '../lib/api';
-import { useUserId } from '../lib/auth';
+import { useAuth, useUserId } from '../lib/auth';
 import { DEMO, DEMO_FALLBACK } from '../lib/demo/flag';
 import { simulateRide } from '../lib/demo/sim';
-import { isSport, SPORT_LABEL, SPORT_MAX_KMH, SPORT_VERB, useSport } from '../lib/sport';
+import { isSport, SPORT_MAX_KMH, SPORT_VERB, useSport } from '../lib/sport';
 import { confirm } from '../lib/dialog';
 import { FIRST_CAPTURE_KEY } from '../lib/flags';
 import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
 import { requestPermission, watchPosition, type Fix, type RecordingMode } from '../lib/location';
 import { saveTrail } from '../lib/trails';
 import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
-import { C, F, GAME } from '../lib/theme';
+import { C, F, GAME, routeColor, TYPE } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
 
 type Phase = 'starting' | 'riding' | 'paused' | 'finishing' | 'error';
@@ -40,6 +40,8 @@ const MAX_ACC_M = 30;
 export default function RideScreen() {
   const awake = useScreenAwake();
   const me = useUserId();
+  const color = useAuth().profile?.color ?? C.accent;
+  const reduceMotion = useReduceMotion();
   const map = useRef<GameMapHandle>(null);
   const params = useLocalSearchParams<{ sport?: string; sim?: string; lat?: string; lng?: string }>();
   const chosen = useSport().sport;
@@ -77,7 +79,10 @@ export default function RideScreen() {
   const flushRef = useRef<() => unknown>(() => {});
   const lastFlushAt = useRef(0);
   const [follow, setFollow] = useState(true);
-  const [celebrate, setCelebrate] = useState<number | null>(null);
+  const hexesRef = useRef(0);
+  const [bottomH, setBottomH] = useState(0);
+  const [topH, setTopH] = useState(140);
+  const [bump] = useState(() => new Animated.Value(1));
 
   const buffer = useRef<UploadPoint[]>([]);
   const sending = useRef(false);
@@ -106,11 +111,20 @@ export default function RideScreen() {
     myCellsRef.current = new Set(visible.filter((h) => h.owner === me).map((h) => h.h3));
   }, [visible, me]);
 
-  const showToast = useCallback((t: Omit<ToastMsg, 'id'>) => {
+  const showToast = useCallback((t: Omit<ToastMsg, 'id'>, ms = 6000) => {
     const id = Date.now();
     setToast({ ...t, id });
-    setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 6000);
+    setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), ms);
   }, []);
+
+  // The hex count grows a touch when it goes up: 1.00 → 1.08 in 100 ms, back in 140 ms.
+  const bumpCount = useCallback(() => {
+    if (reduceMotion) return;
+    Animated.sequence([
+      Animated.timing(bump, { toValue: 1.08, duration: 100, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(bump, { toValue: 1, duration: 140, useNativeDriver: Platform.OS !== 'web' }),
+    ]).start();
+  }, [bump, reduceMotion]);
 
   // ---- start -------------------------------------------------------------
   useEffect(() => {
@@ -128,6 +142,7 @@ export default function RideScreen() {
       try {
         const { rideId } = await startRide(sport);
         setRideId(rideId);
+        rememberStandingBefore(rideId, sport, me);
         runningSince.current = Date.now();
         setPhase('riding');
       } catch (e) {
@@ -135,6 +150,7 @@ export default function RideScreen() {
         setPhase('error');
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simulated, sport]);
 
   // ---- GPS ---------------------------------------------------------------
@@ -206,13 +222,26 @@ export default function RideScreen() {
       const res = await sendPoints(rideId, batch);
       buffer.current.splice(0, batch.length);
       setOffline(false);
-      setHexes(res.hexesCaptured);
+      // Only a real rise in the confirmed total counts: repeated or stale answers don't.
+      const gained = res.hexesCaptured - hexesRef.current;
+      if (gained > 0) hexesRef.current = res.hexesCaptured;
+      setHexes(hexesRef.current);
       setOpenDistance(res.openDistanceM);
       setTrailStart(res.trailStart ? { latitude: res.trailStart.lat, longitude: res.trailStart.lng } : null);
+      let first = false;
+      if (gained > 0) {
+        bumpCount();
+        tapFeedback();
+        if ((await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) !== '1') {
+          AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
+          first = true;
+          showToast({ title: gained === 1 ? 'You took your first hex!' : `You took your first ${gained} hexes!`, detail: 'Yours until midnight UTC, unless someone loops around it.', kind: 'good' }, 2400);
+        }
+      }
       for (const e of res.events) {
         const d = describeEvent(e);
-        showToast({ ...d, kind: e.type === 'captured' ? 'good' : 'warn' });
         if (e.type === 'captured' && e.hexes > 0) {
+          successFeedback();
           if (previewRef.current.length) {
             setFlash(previewRef.current);
             setTimeout(() => setFlash(null), 1600);
@@ -220,10 +249,8 @@ export default function RideScreen() {
           setPreview([]);
           openRingRef.current = null;
         }
-        if (e.type === 'captured' && e.hexes > 0 && (await AsyncStorage.getItem(FIRST_CAPTURE_KEY)) !== '1') {
-          AsyncStorage.setItem(FIRST_CAPTURE_KEY, '1');
-          setCelebrate(e.hexes);
-        }
+        // The first-territory notice already covers this answer.
+        if (!first) showToast({ ...d, kind: e.type === 'captured' ? 'good' : 'warn' }, e.type === 'captured' ? 4000 : 6000);
       }
       if (res.warning) showToast({ title: 'GPS problem', detail: res.warning, kind: 'warn' });
       return true;
@@ -233,7 +260,7 @@ export default function RideScreen() {
     } finally {
       sending.current = false;
     }
-  }, [rideId, showToast]);
+  }, [rideId, showToast, bumpCount]);
   useEffect(() => {
     flushRef.current = flush;
   }, [flush]);
@@ -318,7 +345,6 @@ export default function RideScreen() {
       toStart: Math.round(toStart),
       hexesInside: Math.round(area / GAME.hexAreaKm2[sport]),
       tooBig: area > GAME.maxAreaKm2,
-      closeness: Math.max(0.03, Math.min(1, 1 - toStart / 1000)),
     };
   }, [trailStart, pos, openDistance, trail, sport]);
 
@@ -372,12 +398,21 @@ export default function RideScreen() {
     );
   }
 
+  const status =
+    phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? 'Demo walk' : 'Recording';
+  // Setup warnings (screen may lock, location limited) sit above the loop card for the whole walk.
+  const setup = awake.ok === false ? 'awake' : Platform.OS === 'ios' && mode === 'foreground' && !simulated ? 'background' : null;
+  // Signal problems take the loop card's place: unconfirmed hexes must not look safe.
+  const warning = offline ? 'offline' : weakGps ? 'gps' : null;
+  const ink = routeColor(color);
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <GameMap
         ref={map}
         hexes={visible}
         me={me}
+        color={color}
         initialRegion={WORLD}
         onRegionChange={setRegion}
         onUserPan={() => setFollow(false)}
@@ -387,149 +422,140 @@ export default function RideScreen() {
         trailStart={openDistance > 0 ? trailStart : null}
         preview={hint && !hint.tooBig ? preview : []}
         flash={flash}
-        bottomInset={hint ? 230 : 120}
+        bottomInset={bottomH ? bottomH + 8 : 220}
       />
 
-      {/* Top: time large, then distance, speed and hexes, on solid ground so they read at a glance. */}
-      <SafeAreaView edges={['top']} style={st.top}>
+      {/* Top: status and time, then hexes taken, distance and pace, on solid ground. */}
+      <SafeAreaView edges={['top']} style={st.top} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
         <View style={st.topRow}>
-          <View style={st.statusPill}>
-            <View style={[st.dot, { backgroundColor: phase === 'riding' ? C.accent : C.muted }]} />
-            <Text style={st.status} numberOfLines={1}>
-              {phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? `Demo, ${SPORT_LABEL[sport]}` : `Recording, ${SPORT_LABEL[sport]}`}
+          <View style={st.status} accessible accessibilityLabel={`${status}, ${formatDuration(elapsed)}`}>
+            <View style={[st.dot, { backgroundColor: phase === 'riding' ? ink : C.muted }]} />
+            <Text style={st.statusText} numberOfLines={1}>
+              {status}
             </Text>
-            {offline ? <Muted style={{ color: C.warn }}>offline</Muted> : weakGps ? <Muted style={{ color: C.warn }}>weak GPS</Muted> : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Follow my position"
-            onPress={() => {
-              setFollow(true);
-              if (pos) map.current?.centerOn(pos);
-            }}
-            style={[st.round, follow && { opacity: 0.5 }]}
-          >
-            <LocateIcon color={C.text} />
-          </Pressable>
+          <Text style={st.time}>{formatDuration(elapsed)}</Text>
         </View>
-        <Text style={st.time} accessibilityLabel={`Time ${formatDuration(elapsed)}`}>
-          {formatDuration(elapsed)}
-        </Text>
-        <Muted style={{ textAlign: 'center', fontSize: 15, marginTop: -2 }}>Time</Muted>
-        <View style={st.bigStats}>
-          <BigStat label="Distance (km)" value={km(distance)} />
-          <BigStat label={sport === 'foot' ? 'Pace (/km)' : 'Speed (km/h)'} value={sport === 'foot' ? paceText(speedKmh) : speedKmh.toFixed(1)} />
-          <BigStat label="Hexes" value={`+${hexes}`} />
+        <View style={st.metrics}>
+          <View style={st.metric} accessible accessibilityLabel={`${hexes} hexes taken`} accessibilityLiveRegion="polite">
+            <Animated.Text style={[TYPE.metric, { color: ink, transform: [{ scale: bump }] }]} numberOfLines={1}>
+              +{hexes}
+            </Animated.Text>
+            <Text style={st.metricLabel}>Hexes taken</Text>
+          </View>
+          <Metric label="Distance (km)" value={km(distance)} />
+          <Metric label={sport === 'foot' ? 'Pace (/km)' : 'Speed (km/h)'} value={sport === 'foot' ? paceText(speedKmh) : speedKmh.toFixed(1)} />
         </View>
       </SafeAreaView>
 
-      <View style={st.notes} pointerEvents="box-none">
-        {awake.ok === false ? (
-          <View style={st.warn}>
-            <AlertIcon size={18} color={C.warn} />
-            <View style={{ flex: 1, gap: 6 }}>
-              <Body style={{ fontSize: 14 }}>Your screen may turn off, which pauses recording.</Body>
-              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Pressable accessibilityRole="button" onPress={awake.retry} style={st.warnBtn}>
-                  <Text style={{ ...F.bodyBold, color: C.warnInk, fontSize: 14 }}>Keep screen on</Text>
-                </Pressable>
-                <Muted style={{ flex: 1, minWidth: 140 }}>or set Auto-Lock to Never</Muted>
-              </View>
-            </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Centre on me"
+        onPress={() => {
+          setFollow(true);
+          if (pos) map.current?.centerOn(pos);
+        }}
+        style={[st.round, { top: topH + 12 }, follow && { opacity: 0.6 }]}
+      >
+        <LocateIcon color={C.text} />
+      </Pressable>
+
+      <View style={st.bottom} pointerEvents="box-none" onLayout={(e) => setBottomH(Math.round(e.nativeEvent.layout.height))}>
+        {toast ? (
+          <View style={{ paddingHorizontal: 16 }} accessibilityLiveRegion="polite">
+            <Toast title={toast.title} detail={toast.detail} kind={toast.kind} />
           </View>
         ) : null}
-        {Platform.OS === 'ios' && mode === 'foreground' && !simulated ? (
-          <View style={st.warn}>
-            <AlertIcon size={18} color={C.warn} />
-            <View style={{ flex: 1, gap: 6 }}>
-              <Body style={{ fontSize: 14 }}>Locking your phone pauses recording. Set LOOP’s location to Always to keep recording.</Body>
-              <Pressable accessibilityRole="button" onPress={() => Linking.openSettings()} style={[st.warnBtn, { alignSelf: 'flex-start' }]}>
-                <Text style={{ ...F.bodyBold, color: C.warnInk, fontSize: 14 }}>Open Settings</Text>
+        <SafeAreaView edges={['bottom']} style={st.sheet}>
+          <View style={st.sheetInner}>
+            {setup === 'awake' ? (
+              <Warning text="Your screen may turn off, which pauses recording. Or set Auto-Lock to Never." action="Keep screen on" onPress={awake.retry} />
+            ) : setup === 'background' ? (
+              <Warning text="Locking your phone pauses recording. Set LOOP’s location to Always to keep going." action="Open Settings" onPress={() => Linking.openSettings()} />
+            ) : null}
+            {warning === 'offline' ? (
+              <Warning text="You’re offline. Keep walking: your path is saved and sent when you’re back online. New hexes aren’t confirmed yet." />
+            ) : warning === 'gps' ? (
+              <Warning text="Weak GPS signal. Points this fuzzy don’t count. Head into the open if you can." />
+            ) : hint ? (
+              <View style={st.card}>
+                <Text style={st.cardTitle}>{hint.tooBig ? 'Loop too big' : `${hint.toStart} m from your start`}</Text>
+                <Text style={st.cardText}>
+                  {hint.tooBig
+                    ? `Loops can cover up to ${GAME.maxAreaKm2} km². Head back sooner.`
+                    : loopGain(preview.length || hint.hexesInside)}
+                </Text>
+              </View>
+            ) : (
+              <View style={st.card}>
+                <Text style={st.cardTitle}>{simulated ? 'Watch the demo walk' : 'Keep walking to build a loop.'}</Text>
+                <Text style={st.cardText}>
+                  {simulated
+                    ? 'A pretend walk at 8× speed. When it comes back to where it started, everything inside turns your colour.'
+                    : `Every hexagon you pass is yours. After ${GAME.minLoopLenM} m, come back to your start to take what’s inside.`}
+                </Text>
+              </View>
+            )}
+            {mode === 'background' && !warning && !setup ? <Muted style={{ fontSize: 13 }}>Recording carries on with your phone locked.</Muted> : null}
+            <View style={st.controls}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={phase === 'paused' ? 'Resume' : 'Pause'}
+                onPress={togglePause}
+                disabled={phase !== 'riding' && phase !== 'paused'}
+                style={({ pressed }) => [st.pause, pressed && { opacity: 0.85 }]}
+              >
+                {phase === 'paused' ? <PlayIcon color={C.accentInk} /> : <PauseIcon color={C.accentInk} />}
+                <Text style={st.pauseText}>{phase === 'paused' ? 'Resume' : 'Pause'}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={SPORT_VERB[sport].finish}
+                onPress={confirmFinish}
+                disabled={phase === 'starting' || phase === 'finishing'}
+                style={({ pressed }) => [st.finish, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={st.finishText}>{phase === 'finishing' ? 'Saving…' : 'Finish'}</Text>
               </Pressable>
             </View>
           </View>
-        ) : null}
-        {mode === 'background' && !toast ? <Muted style={{ textAlign: 'center' }}>Recording carries on with your phone locked.</Muted> : null}
-        {toast ? <Toast title={toast.title} detail={toast.detail} kind={toast.kind} /> : null}
+        </SafeAreaView>
       </View>
-
-      <SafeAreaView edges={['bottom']} style={st.bottom} pointerEvents="box-none">
-        {hint ? (
-          <View style={st.loopCard}>
-            <View style={st.row}>
-              <Text style={st.loopTitle}>{hint.tooBig ? 'Loop too big to capture' : 'Close your loop'}</Text>
-              <Muted style={{ fontSize: 14, color: C.textSoft }}>
-                {hint.tooBig ? `max ${GAME.maxAreaKm2} km²` : preview.length ? `+${preview.length} hexes if you close now` : `≈ ${hint.hexesInside} hexes inside`}
-              </Muted>
-            </View>
-            <View style={st.track}>
-              <View style={[st.fill, { width: `${Math.round(hint.closeness * 100)}%` }]} />
-            </View>
-            <Muted>{hint.toStart} m back to where this loop started</Muted>
-          </View>
-        ) : (
-          <View style={st.loopCard}>
-            <Text style={st.loopTitle}>{simulated ? 'Watch the demo walk' : 'Your path is yours'}</Text>
-            <Muted style={{ fontSize: 14, color: C.textSoft }}>
-              {simulated
-                ? 'A pretend walk at 8× speed. Its path turns your colour; when it comes back to where it started, everything inside does too.'
-                : `Hexagons you pass through turn your colour. Come back to a point you’ve passed (after ${GAME.minLoopLenM} m+) to take everything inside too.`}
-            </Muted>
-          </View>
-        )}
-        <View style={st.controls}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={phase === 'paused' ? 'Resume' : 'Pause'}
-            onPress={togglePause}
-            disabled={phase !== 'riding' && phase !== 'paused'}
-            style={({ pressed }) => [st.pause, pressed && { opacity: 0.85 }]}
-          >
-            {phase === 'paused' ? (
-              <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M7 4v16l13-8z" fill={C.accentInk} /></Svg>
-            ) : (
-              <Svg width={18} height={18} viewBox="0 0 24 24"><Path d="M6 4h4v16H6zM14 4h4v16h-4z" fill={C.accentInk} /></Svg>
-            )}
-            <Text style={st.pauseText}>{phase === 'paused' ? 'Resume' : 'Pause'}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={SPORT_VERB[sport].finish}
-            onPress={confirmFinish}
-            disabled={phase === 'starting' || phase === 'finishing'}
-            style={({ pressed }) => [st.finish, pressed && { opacity: 0.85 }]}
-          >
-            <Text style={st.finishText}>{phase === 'finishing' ? 'Saving…' : 'Finish'}</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-
-      {celebrate != null ? (
-        <View style={st.celebrate}>
-          <View style={st.celebrateCard}>
-            <HexScene variant="capture" width={260} />
-            <Display style={{ fontSize: 40, color: C.accentText }}>+{celebrate} hexes</Display>
-            <Display style={{ fontSize: 22, textAlign: 'center' }}>Your first territory!</Display>
-            <Body style={{ color: C.textSoft, textAlign: 'center' }}>
-              It’s yours until midnight UTC — or until someone loops around it. Keep going to grow it.
-            </Body>
-            <Button label="Keep going" onPress={() => setCelebrate(null)} style={{ alignSelf: 'stretch' }} />
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
 
-function BigStat({ label, value }: { label: string; value: string }) {
+function Warning({ text, action, onPress }: { text: string; action?: string; onPress?: () => void }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={st.bigValue} numberOfLines={1}>
-        {value}
-      </Text>
-      <Muted style={{ fontSize: 14 }}>{label}</Muted>
+    <View style={st.warn} accessibilityRole="alert">
+      <AlertIcon size={18} color={C.warn} />
+      <View style={{ flex: 1, gap: 8 }}>
+        <Body style={{ fontSize: 15, lineHeight: 20 }}>{text}</Body>
+        {action && onPress ? (
+          <Pressable accessibilityRole="button" onPress={onPress} style={st.warnBtn}>
+            <Text style={{ ...F.bodyBold, color: C.warnInk, fontSize: 15 }}>{action}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={st.metric}>
+      <Text style={[TYPE.metric, { color: C.text }]} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={st.metricLabel}>{label}</Text>
+    </View>
+  );
+}
+
+/** What closing the loop now would add. */
+function loopGain(n: number) {
+  if (n <= 0) return 'Everything inside is already yours. Close it to keep going.';
+  return `Close the loop for about ${n} more hex${n === 1 ? '' : 'es'}.`;
 }
 
 /** Minutes per km from km/h, e.g. "9:45". */
@@ -542,29 +568,27 @@ function paceText(kmh: number) {
 }
 
 const st = StyleSheet.create({
-  top: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg, paddingHorizontal: 16, paddingBottom: 14 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
-  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, maxWidth: '75%' },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  status: { ...F.bodySemi, fontSize: 14, color: C.text },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  time: { ...F.bodyBold, fontSize: 60, letterSpacing: -1.5, color: C.text, textAlign: 'center', fontVariant: ['tabular-nums'], marginTop: 10 },
-  bigStats: { flexDirection: 'row', marginTop: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  bigValue: { ...F.bodyBold, fontSize: 28, color: C.text, fontVariant: ['tabular-nums'] },
-  notes: { position: 'absolute', left: 16, right: 16, top: '42%', gap: 8, maxWidth: 560, alignSelf: 'center' },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg, paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderColor: C.border },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, minHeight: 44, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  statusText: { ...F.bodySemi, fontSize: 17, color: C.text },
+  time: { ...TYPE.metric, color: C.text },
+  metrics: { flexDirection: 'row', marginTop: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  metric: { flex: 1, alignItems: 'center' },
+  metricLabel: { ...TYPE.label, color: C.muted },
+  round: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: C.mapButton, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 10 },
+  sheet: { backgroundColor: C.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderBottomWidth: 0, borderColor: C.border },
+  sheetInner: { padding: 16, paddingTop: 18, gap: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  card: { gap: 4 },
+  cardTitle: { ...TYPE.section, color: C.text },
+  cardText: { ...TYPE.support, color: C.textSoft },
   warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 16, backgroundColor: C.warnBg, borderWidth: 1, borderColor: C.warnBorder },
-  warnBtn: { backgroundColor: C.warn, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, minHeight: 44, justifyContent: 'center' },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingBottom: 12, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  loopCard: { padding: 16, borderRadius: 20, backgroundColor: C.overlay, borderWidth: 1, borderColor: C.border, gap: 10 },
-  loopTitle: { ...F.bodyBold, fontSize: 17, color: C.text },
-  track: { height: 8, borderRadius: 4, backgroundColor: C.track, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: C.accent, borderRadius: 4 },
-  controls: { flexDirection: 'row', gap: 12, paddingBottom: 8 },
-  pause: { flex: 1, height: 60, borderRadius: 30, backgroundColor: C.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  pauseText: { ...F.bodyBold, fontSize: 18, color: C.accentInk },
-  finish: { width: 110, height: 60, borderRadius: 30, backgroundColor: C.panel, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  warnBtn: { alignSelf: 'flex-start', backgroundColor: C.warn, paddingHorizontal: 14, borderRadius: 12, minHeight: 44, justifyContent: 'center' },
+  controls: { flexDirection: 'row', gap: 12, paddingBottom: 4 },
+  pause: { flex: 1, height: 56, borderRadius: 28, backgroundColor: C.accent, borderWidth: 1, borderColor: C.accentEdge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  pauseText: { ...F.bodyBold, fontSize: 17, color: C.accentInk },
+  finish: { width: 128, height: 56, borderRadius: 28, backgroundColor: C.panel, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center' },
   finishText: { ...F.bodyBold, fontSize: 17, color: C.text },
-  celebrate: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.veil, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  celebrateCard: { width: '100%', maxWidth: 400, alignItems: 'center', gap: 12, padding: 20, borderRadius: 24, backgroundColor: C.panel, borderWidth: 1, borderColor: C.toastBorder },
 });
