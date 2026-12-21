@@ -66,7 +66,8 @@ const RIVAL_MAX_HEXES: Record<Sport, number> = { bike: 260, foot: 800 }; // foot
 
 /** `at`: when the owner took it (ms), so a later re-check of an old path pass never steals it back. */
 type Owned = { owner: string; lat: number; lng: number; boundary: [number, number][]; at?: number };
-type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number };
+/** trail holds a few minutes of context before the open trail; `from` is where the open trail starts. */
+type DemoRide = RideRow & { trail: Pt[]; banked: number; lastT: number; from?: number };
 type Follow = { from: string; to: string; status: 'pending' | 'accepted'; at: number };
 type DemoRider = { id: string; username: string; color: string; sport?: Sport };
 type DemoActivity = Omit<FeedItem, 'username' | 'color'>;
@@ -874,19 +875,28 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
   ride.trail.push(...fresh.map((p) => ({ lat: p.lat, lng: p.lng, t: p.t, acc: p.acc })));
   if (fresh.length) ride.lastT = fresh[fresh.length - 1].t;
 
-  const analysis = E.analyzeTrail(ride.trail, ride.sport);
+  return settleRide(s, ride, prevT, fresh.length, mocked, false);
+}
+
+/** Same rules as the server: the last minute is held back until it's clear it wasn't in a vehicle. */
+function settleRide(s: State, ride: DemoRide, prevT: number, accepted: number, mocked: boolean, final: boolean): PointsResponse {
+  const analysis = E.analyzeTrail(ride.trail, ride.sport, { from: ride.from ?? 0, settledT: final ? Infinity : ride.lastT - E.RULES.vehicleHoldMs });
   const { events, newHexes: loopHexes, captured } = applyLoops(s, ride.sport, analysis.loops);
   const newHexes = loopHexes + takePath(s, ride.sport, DEMO_ME, analysis.steps, prevT - 120_000);
   ride.banked += analysis.bankedDistanceM;
-  ride.trail = ride.trail.slice(analysis.restartIndex);
+  // Keep a few minutes before the open trail as context for vehicle checks.
+  const startT = ride.trail[analysis.restartIndex]?.t ?? ride.lastT;
+  const keepFrom = Math.max(0, ride.trail.findIndex((p) => p.t >= startT - E.RULES.vehicleCooldownMs - E.RULES.vehicleHoldMs));
+  ride.trail = ride.trail.slice(Math.min(keepFrom, analysis.restartIndex));
+  ride.from = analysis.restartIndex - Math.min(keepFrom, analysis.restartIndex);
   ride.distance_m = Math.round(ride.banked + analysis.openDistanceM);
   ride.hexes_captured += newHexes;
   ride.loops_closed += captured;
   changed();
 
-  const start = ride.trail[0];
+  const start = ride.trail[ride.from ?? 0];
   return {
-    accepted: fresh.length,
+    accepted,
     distanceM: ride.distance_m,
     hexesCaptured: ride.hexes_captured,
     loopsClosed: ride.loops_closed,
@@ -894,6 +904,7 @@ export async function sendPoints(rideId: string, points: UploadPoint[]): Promise
     openDistanceM: Math.round(analysis.openDistanceM),
     events,
     warning: mocked ? 'Spoofed GPS detected — those points were ignored.' : null,
+    vehicleUntil: analysis.vehicleUntil && analysis.vehicleUntil > ride.lastT ? analysis.vehicleUntil : null,
   };
 }
 
@@ -901,7 +912,10 @@ export async function finishRide(rideId: string): Promise<RideRow> {
   const s = await load();
   const ride = s.rides.find((r) => r.id === rideId);
   if (!ride) throw new Error('Ride not found');
-  if (ride.status === 'active') Object.assign(ride, { status: 'finished', ended_at: new Date().toISOString(), trail: [] });
+  if (ride.status === 'active') {
+    settleRide(s, ride, ride.lastT, 0, false, true);
+    Object.assign(ride, { status: 'finished', ended_at: new Date().toISOString(), trail: [], from: 0 });
+  }
   await saveNow();
   return publicRide(ride);
 }

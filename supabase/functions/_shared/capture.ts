@@ -26,8 +26,14 @@ export const RULES = {
   minAreaKm2: 0.01,
   /** Loops bigger than this capture nothing (stops huge countryside loops). */
   maxAreaKm2: 3,
-  /** Movements shorter than this between points are treated as standing still. */
-  minStepM: 2,
+  /** Movements shorter than this between points are treated as standing still (GPS jitter). */
+  minStepM: 5,
+  /** Sustained speed is measured over at least this long (straight line), so GPS noise can't fake it. */
+  vehicleWindowS: 15,
+  /** After vehicle speed, nothing counts until the player has been at walking pace this long. */
+  vehicleCooldownMs: 180_000,
+  /** Moves this long before vehicle speed don't count either (getting on a bus or into a car). */
+  vehicleHoldMs: 60_000,
   /** Safety cap on the open trail. */
   maxTrailPoints: 4000,
 };
@@ -69,7 +75,43 @@ export type Analysis = {
   breaks: number;
   /** Every believable step of the trail, in order: the path whose hexagons the rider takes. */
   steps: Step[];
+  /** Until when (ms) nothing counts because the player moved at vehicle speed; null if not in a vehicle. */
+  vehicleUntil: number | null;
 };
+
+/**
+ * Times (ms) when the player moved at vehicle speed: a straight-line speed above the sport's limit,
+ * sustained over at least RULES.vehicleWindowS. Lone GPS spikes are dropped first, so one bad fix
+ * can't trigger it.
+ */
+export function vehicleTimes(input: Pt[], sport: Sport): number[] {
+  const max = MAX_SPEED_MPS[sport];
+  const good = input.filter((p) => p.acc == null || p.acc <= RULES.maxAccuracyM);
+  const clean: Pt[] = [];
+  for (let k = 0; k < good.length; k++) {
+    const p = good[k];
+    const prev = clean[clean.length - 1];
+    const next = good[k + 1];
+    if (prev) {
+      const dt = (p.t - prev.t) / 1000;
+      const fast = dt > 0 && distM(prev, p) / dt > max;
+      if (fast && !next) continue; // last point and too fast: spike or jump, decided on the next upload
+      const dt2 = next ? (next.t - prev.t) / 1000 : 0;
+      if (fast && next && dt2 > 0 && distM(prev, next) / dt2 <= max) continue; // lone spike
+    }
+    if (prev && p.t <= prev.t) continue;
+    clean.push(p);
+  }
+  const out: number[] = [];
+  let j = 0;
+  for (let k = 1; k < clean.length; k++) {
+    // Latest start j that still gives a window of at least vehicleWindowS.
+    while (j + 1 < k && (clean[k].t - clean[j + 1].t) / 1000 >= RULES.vehicleWindowS) j++;
+    const dt = (clean[k].t - clean[j].t) / 1000;
+    if (dt >= RULES.vehicleWindowS && distM(clean[j], clean[k]) / dt > max) out.push(clean[k].t);
+  }
+  return out;
+}
 
 /** One believable move between two accepted GPS points. */
 export type Step = { a: Pt; b: Pt };
@@ -117,18 +159,32 @@ const plain = ({ lat, lng, t, acc }: IPt): Pt => ({ lat, lng, t, acc });
  * so a point that can't be judged yet (a fast jump at the very end) is simply
  * judged next time, when the following point has arrived.
  */
-export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
+export function analyzeTrail(
+  input: Pt[],
+  sport: Sport = "bike",
+  opts: {
+    /** Index where the open trail starts. Points before it are context: used only to spot vehicle speed. */
+    from?: number;
+    /** Points after this time are still being checked for vehicle speed: no loops or path from them yet. */
+    settledT?: number;
+  } = {},
+): Analysis {
   const maxSpeed = MAX_SPEED_MPS[sport];
+  const from = opts.from ?? 0;
+  const settledT = opts.settledT ?? Infinity;
+  const vehicles = vehicleTimes(input, sport);
+  // In a vehicle: from a little before vehicle speed until the cooldown after it has passed.
+  const inVehicle = (t: number) => vehicles.some((e) => t >= e - RULES.vehicleHoldMs && t <= e + RULES.vehicleCooldownMs);
   const pts: IPt[] = [];
   input.forEach((p, i) => {
-    if (p.acc == null || p.acc <= RULES.maxAccuracyM) pts.push({ ...p, i });
+    if (i >= from && (p.acc == null || p.acc <= RULES.maxAccuracyM)) pts.push({ ...p, i });
   });
 
   const loops: Loop[] = [];
   const steps: Step[] = [];
   let run: IPt[] = [];
   let cum: number[] = [];
-  let restartIndex = 0;
+  let restartIndex = from;
   let banked = 0;
   let breaks = 0;
 
@@ -150,7 +206,13 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
     const last = run[run.length - 1];
     const dt = (p.t - last.t) / 1000;
     if (dt <= 0) continue; // duplicate or out-of-order point
+    if (inVehicle(p.t)) {
+      // Bus, car, train: nothing counts, and no loop can run through it.
+      restartAt(p);
+      continue;
+    }
     const d = distM(last, p);
+    const settled = p.t <= settledT;
 
     if (d / dt > maxSpeed) {
       const next = pts[k + 1];
@@ -162,12 +224,13 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
       continue;
     }
 
-    if (d < RULES.minStepM) continue; // standing still
+    if (d < Math.max(RULES.minStepM, (p.acc ?? 0) / 2)) continue; // standing still, or GPS jitter
 
-    steps.push({ a: plain(last), b: plain(p) });
+    if (settled) steps.push({ a: plain(last), b: plain(p) });
     run.push(p);
     cum.push(cum[cum.length - 1] + d);
     const n = run.length - 1;
+    if (!settled) continue; // still being checked: counts toward distance, closes nothing yet
 
     // Loop check: earliest earlier point we've come back to, with enough riding in between.
     for (let j = 0; j < n; j++) {
@@ -189,6 +252,7 @@ export function analyzeTrail(input: Pt[], sport: Sport = "bike"): Analysis {
     openDistanceM: cum.length ? cum[cum.length - 1] : 0,
     breaks,
     steps,
+    vehicleUntil: vehicles.length ? vehicles[vehicles.length - 1] + RULES.vehicleCooldownMs : null,
   };
 }
 

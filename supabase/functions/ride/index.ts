@@ -10,7 +10,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mergeStolen, PRIVACY_TRIM_M, trailPreview, type Stolen } from "../_shared/feed.ts";
-import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, distM, isSport, pathTakes, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, distM, isSport, pathTakes, RULES, type Loop, type Pt, type Sport, type Step } from "../_shared/capture.ts";
 import { readTrackWithSport, thin, TrackError, type TrackFile } from "../_shared/tracks.ts";
 
 const CORS = {
@@ -219,24 +219,31 @@ function cleanIncoming(raw: unknown, after: number): { points: IncomingPoint[]; 
   return { points, mocked };
 }
 
+/**
+ * The open trail, plus a few minutes of points before it as context: vehicle speed just before the
+ * trail starts still stops the next minutes from counting. `from` is where the open trail starts.
+ */
 async function loadOpenTrail(db: Db, ride: Ride) {
+  let fromT = -Infinity;
+  if (ride.trail_from_seq != null) {
+    const { data, error } = await db.from("ride_points").select("t").eq("ride_id", ride.id).eq("seq", ride.trail_from_seq).maybeSingle();
+    if (error) throw error;
+    if (data) fromT = data.t - RULES.vehicleCooldownMs - RULES.vehicleHoldMs;
+  }
   const rows: { seq: number; lat: number; lng: number; t: number; accuracy: number | null }[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db
-      .from("ride_points")
-      .select("seq, lat, lng, t, accuracy")
-      .eq("ride_id", ride.id)
-      .gte("seq", ride.trail_from_seq ?? 0)
-      .order("seq")
-      .range(from, from + PAGE - 1);
+    let q = db.from("ride_points").select("seq, lat, lng, t, accuracy").eq("ride_id", ride.id);
+    q = Number.isFinite(fromT) ? q.gte("t", fromT) : q.gte("seq", ride.trail_from_seq ?? 0);
+    const { data, error } = await q.order("seq").range(from, from + PAGE - 1);
     if (error) throw error;
     rows.push(...(data ?? []));
     if (!data || data.length < PAGE || rows.length >= 6000) break;
   }
-  return rows;
+  const start = rows.findIndex((r) => r.seq >= (ride.trail_from_seq ?? 0));
+  return { rows, from: start < 0 ? rows.length : start };
 }
 
-async function addPoints(db: Db, userId: string, body: { rideId?: unknown; points?: unknown }) {
+async function addPoints(db: Db, userId: string, body: { rideId?: unknown; points?: unknown }, final = false) {
   const ride = await loadRide(db, userId, body.rideId);
   if (ride.status !== "active") throw new HttpError(409, "This ride has already finished");
 
@@ -250,8 +257,13 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
     }
   }
 
-  const trail = await loadOpenTrail(db, ride);
-  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })), ride.sport);
+  const { rows: trail, from } = await loadOpenTrail(db, ride);
+  const lastT = points.length ? points[points.length - 1].t : (ride.last_point_t ?? 0);
+  // The last minute is held back until it's clear the player wasn't getting into a vehicle.
+  const analysis = analyzeTrail(trail.map((r) => ({ lat: r.lat, lng: r.lng, t: r.t, acc: r.accuracy })), ride.sport, {
+    from,
+    settledT: final ? Infinity : lastT - RULES.vehicleHoldMs,
+  });
   const { events, newHexes: loopHexes, captured } = await applyLoops(db, userId, ride.sport, analysis.loops);
   const pathHexes = await applyPath(db, userId, ride.sport, analysis.steps, (ride.last_point_t ?? 0) - PATH_RECHECK_MS);
   const newHexes = loopHexes + pathHexes;
@@ -281,6 +293,7 @@ async function addPoints(db: Db, userId: string, body: { rideId?: unknown; point
     openDistanceM: Math.round(analysis.openDistanceM),
     events,
     warning: mocked ? "Spoofed GPS detected — those points were ignored." : null,
+    vehicleUntil: analysis.vehicleUntil && analysis.vehicleUntil > lastT ? analysis.vehicleUntil : null,
   };
 }
 
@@ -342,8 +355,11 @@ async function hideEnds(db: Db, userId: string, sport: Sport, pts: { lat: number
 }
 
 async function finishRide(db: Db, userId: string, body: { rideId?: unknown }) {
-  const ride = await loadRide(db, userId, body.rideId);
+  let ride = await loadRide(db, userId, body.rideId);
   if (ride.status === "active") {
+    // Settle the last minute, which was held back while checking for vehicle speed.
+    await addPoints(db, userId, { rideId: ride.id, points: [] }, true);
+    ride = await loadRide(db, userId, body.rideId);
     const pts = await ridePoints(db, ride.id);
     const hideM = await hideDistance(db, userId);
     // Hide the ends before the walk stops counting as "in progress", so they never show.

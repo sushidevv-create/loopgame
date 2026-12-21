@@ -85,6 +85,8 @@ export type PointsResponse = {
   openDistanceM: number;
   events: CaptureEvent[];
   warning: string | null;
+  /** Until when (ms) nothing counts because the player moved at vehicle speed. Missing on older servers. */
+  vehicleUntil?: number | null;
 };
 
 export type ImportResponse = {

@@ -61,8 +61,11 @@ export default function RideScreen() {
   const [region, setRegion] = useState<MapRegion | null>(null);
   const [trail, setTrail] = useState<LatLng[]>([]);
   const [pos, setPos] = useState<LatLng | null>(null);
-  const [speedKmh, setSpeedKmh] = useState(0);
-  const [distance, setDistance] = useState(0);
+  // Distance measured on this phone, until the server's (which leaves out vehicle stretches) arrives.
+  const [localDistance, setLocalDistance] = useState(0);
+  const [serverDistance, setServerDistance] = useState<number | null>(null);
+  const distance = serverDistance ?? localDistance;
+  const [vehicleUntil, setVehicleUntil] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [hexes, setHexes] = useState(0);
   const [trailStart, setTrailStart] = useState<LatLng | null>(null);
@@ -169,15 +172,15 @@ export default function RideScreen() {
     }
     setWeakGps(false);
 
+    // Distance only grows once you've really moved (not GPS jitter while standing still), at a
+    // believable speed. The point it's measured from only moves when a step counts.
     const prev = lastGood.current;
-    if (prev) {
-      const d = distM(prev.p, p);
-      const dt = (f.t - prev.t) / 1000;
-      if (dt > 0 && d / dt <= maxSpeedMps && d >= 2) setDistance((x) => x + d);
-      const v = f.speed != null && f.speed >= 0 ? f.speed : dt > 0 ? d / dt : 0;
-      setSpeedKmh(Math.min(99, v * 3.6));
+    const d = prev ? distM(prev.p, p) : 0;
+    const dt = prev ? (f.t - prev.t) / 1000 : 0;
+    if (!prev || d >= Math.max(5, (f.acc ?? 0) / 2)) {
+      if (prev && dt > 0 && d / dt <= maxSpeedMps) setLocalDistance((x) => x + d);
+      lastGood.current = { p, t: f.t };
     }
-    lastGood.current = { p, t: f.t };
     setTrail((tr) => (tr.length > 5000 ? [...tr.slice(-4000), p] : [...tr, p]));
     if (f.t - lastFlushAt.current > FLUSH_EVERY_MS) {
       lastFlushAt.current = f.t;
@@ -226,6 +229,8 @@ export default function RideScreen() {
       const gained = res.hexesCaptured - hexesRef.current;
       if (gained > 0) hexesRef.current = res.hexesCaptured;
       setHexes(hexesRef.current);
+      setServerDistance(res.distanceM);
+      setVehicleUntil(res.vehicleUntil ?? null);
       setOpenDistance(res.openDistanceM);
       setTrailStart(res.trailStart ? { latitude: res.trailStart.lat, longitude: res.trailStart.lng } : null);
       let first = false;
@@ -402,8 +407,9 @@ export default function RideScreen() {
     phase === 'starting' ? 'Starting…' : phase === 'paused' ? 'Paused' : phase === 'finishing' ? 'Saving…' : simulated ? 'Demo walk' : 'Recording';
   // Setup warnings (screen may lock, location limited) sit above the loop card for the whole walk.
   const setup = awake.ok === false ? 'awake' : Platform.OS === 'ios' && mode === 'foreground' && !simulated ? 'background' : null;
-  // Signal problems take the loop card's place: unconfirmed hexes must not look safe.
-  const warning = offline ? 'offline' : weakGps ? 'gps' : null;
+  // Vehicle speed and signal problems take the loop card's place: unconfirmed hexes must not look safe.
+  const inVehicle = vehicleUntil != null && phase === 'riding';
+  const warning = inVehicle ? 'vehicle' : offline ? 'offline' : weakGps ? 'gps' : null;
   const ink = routeColor(color);
 
   return (
@@ -444,7 +450,10 @@ export default function RideScreen() {
             <Text style={st.metricLabel}>Hexes taken</Text>
           </View>
           <Metric label="Distance (km)" value={km(distance)} />
-          <Metric label={sport === 'foot' ? 'Pace (/km)' : 'Speed (km/h)'} value={sport === 'foot' ? paceText(speedKmh) : speedKmh.toFixed(1)} />
+          <Metric
+            label={sport === 'foot' ? 'Avg pace (/km)' : 'Avg km/h'}
+            value={sport === 'foot' ? paceText(elapsed, distance) : distance >= 50 && elapsed > 0 ? (distance / 1000 / (elapsed / 3_600_000)).toFixed(1) : '—'}
+          />
         </View>
       </SafeAreaView>
 
@@ -473,7 +482,9 @@ export default function RideScreen() {
             ) : setup === 'background' ? (
               <Warning text="Locking your phone pauses recording. Set LOOP’s location to Always to keep going." action="Open Settings" onPress={() => Linking.openSettings()} />
             ) : null}
-            {warning === 'offline' ? (
+            {warning === 'vehicle' ? (
+              <Warning text="You’re moving at vehicle speed. Hexes don’t count on a bus, in a car or on a train. They count again 3 minutes after you’re back on foot." />
+            ) : warning === 'offline' ? (
               <Warning text="You’re offline. Keep walking: your path is saved and sent when you’re back online. New hexes aren’t confirmed yet." />
             ) : warning === 'gps' ? (
               <Warning text="Weak GPS signal. Points this fuzzy don’t count. Head into the open if you can." />
@@ -559,12 +570,12 @@ function loopGain(n: number) {
 }
 
 /** Minutes per km from km/h, e.g. "9:45". */
-function paceText(kmh: number) {
-  if (!(kmh > 0.5)) return '—';
-  const m = 60 / kmh;
-  const mm = Math.floor(m);
-  const ss = Math.round((m - mm) * 60);
-  return `${mm}:${String(ss === 60 ? 0 : ss).padStart(2, '0')}`;
+/** Average pace over the walk so far (moving time ÷ distance), e.g. "12:20". "—" for the first 50 m. */
+function paceText(ms: number, metres: number) {
+  if (metres < 50 || ms <= 0) return '—';
+  const secPerKm = Math.round(ms / 1000 / (metres / 1000));
+  if (secPerKm >= 100 * 60) return '—';
+  return `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')}`;
 }
 
 const st = StyleSheet.create({

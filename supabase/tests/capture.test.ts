@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellToLatLng, getResolution, latLngToCell } from "h3-js";
-import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, H3_RES, pathTakes, ringAreaKm2, RULES, type Pt } from "../functions/_shared/capture.ts";
+import { analyzeTrail, cellGeometry, cellsForLoop, cellsForPath, H3_RES, pathTakes, ringAreaKm2, RULES, vehicleTimes, type Pt } from "../functions/_shared/capture.ts";
 import { parseGpx, parseTcx, readTrack, readTrackWithSport, sportFromLabel, thin } from "../functions/_shared/tracks.ts";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { gzipSync, zipSync } from "fflate";
@@ -56,7 +56,7 @@ test("a vehicle jump cuts the trail, so no loop can be closed across it", () => 
   // 2 km in 6 seconds, then ride a loop that comes back to the start of the first leg.
   const after = ride([[2400, 0], [2400, 400], [0, 400], [0, 0]], { t0: last.t + 6000 });
   const a = analyzeTrail([...out, ...after]);
-  assert.equal(a.breaks, 1);
+  assert.ok(a.vehicleUntil, "the jump counts as vehicle speed");
   assert.equal(captured([...out, ...after]).length, 0);
 });
 
@@ -269,12 +269,16 @@ test("path: on foot the same walk takes more, smaller hexagons", () => {
 test("path: a vehicle jump earns nothing between the two points", () => {
   const leg1 = ride([[0, 0], [300, 0]]);
   const last = leg1[leg1.length - 1];
-  const leg2 = ride([[5000, 0], [5300, 0]], { t0: last.t + 10_000 }); // 4.7 km in 10 s
-  const cells = cellsForPath(analyzeTrail([...leg1, ...leg2]).steps);
+  // 4.7 km in 10 s, then 3 minutes waiting nearby, then a ride that counts again.
+  const leg2 = ride([[5000, 0], [5100, 0]], { t0: last.t + 10_000, speed: 1 });
+  const leg3 = ride([[5100, 0], [5600, 0]], { t0: last.t + 10_000 + RULES.vehicleCooldownMs + 10_000 });
+  const cells = cellsForPath(analyzeTrail([...leg1, ...leg2, ...leg3]).steps);
   const between = at(2500, 0);
   assert.ok(!cells.has(latLngToCell(between.lat, between.lng, 10)), "no hexes along the jump");
-  const end = at(5200, 0);
-  assert.ok(cells.has(latLngToCell(end.lat, end.lng, 10)), "riding after the jump still counts");
+  const right = at(5050, 0);
+  assert.ok(!cells.has(latLngToCell(right.lat, right.lng, 10)), "nothing right after the jump");
+  const end = at(5500, 0);
+  assert.ok(cells.has(latLngToCell(end.lat, end.lng, 10)), "riding counts again after the cooldown");
 });
 
 test("path: riding at car speed on the foot map earns nothing", () => {
@@ -336,4 +340,94 @@ test("feed steals: adds up across batches and keeps the top 5", async () => {
   const many = mergeStolen([], [{ type: "captured", stolen: "abcdefg".split("").map((u, i) => ({ username: u, count: i + 1 })) }]);
   assert.equal(many.length, 5);
   assert.equal(many[0].username, "g");
+});
+
+// ---------------------------------------------------------------------------
+// Vehicles: nobody on a bus, in a car or on a train takes hexes.
+// ---------------------------------------------------------------------------
+
+const cellAt = (x: number, y: number) => {
+  const p = at(x, y);
+  return latLngToCell(p.lat, p.lng, H3_RES.foot);
+};
+
+/** A city bus: pulls away slowly, speeds up between stops, waits at stops. 1 fix per second. */
+function busRide(x0: number, t0: number): Pt[] {
+  const out: Pt[] = [];
+  let x = x0;
+  let t = t0;
+  for (let stop = 0; stop < 4; stop++) {
+    for (let s = 0; s < 20; s++) out.push({ ...at((x += 2.5), 0), t: (t += 1000), acc: 8 }); // pulling away, 9 km/h
+    for (let s = 0; s < 40; s++) out.push({ ...at((x += 9), 0), t: (t += 1000), acc: 8 }); // 32 km/h between stops
+    for (let s = 0; s < 25; s++) out.push({ ...at(x, 0), t: (t += 1000), acc: 8 }); // at the stop
+  }
+  return out;
+}
+
+test("vehicle: a bus ride between two walks takes nothing, and the walk after counts again after 3 minutes", () => {
+  const walk1 = ride([[-800, 0], [0, 0]], { speed: 1.4, every: 1 }); // 10 minutes on foot
+  const bus = busRide(0, walk1[walk1.length - 1].t + 60_000); // waits a minute at the stop
+  const busEnd = bus[bus.length - 1];
+  const endX = (busEnd.lng - at(0, 0).lng) * 111_320 * Math.cos((52.3676 * Math.PI) / 180);
+  const walk2 = ride([[endX, 0], [endX, 900]], { speed: 1.4, every: 1, t0: busEnd.t + 1000 });
+  const a = analyzeTrail([...walk1, ...bus, ...walk2], "foot");
+  const cells = cellsForPath(a.steps, "foot");
+  assert.ok(cells.has(cellAt(-600, 0)), "the walk to the bus stop counts");
+  for (const x of [100, 400, 900, endX - 50]) assert.ok(!cells.has(cellAt(x, 0)), `no hex on the bus route at ${x} m`);
+  assert.ok(!cells.has(cellAt(endX, 100)), "nothing in the first minutes off the bus");
+  assert.ok(cells.has(cellAt(endX, 800)), "walking counts again after the cooldown");
+});
+
+test("vehicle: the slow minute before the bus speeds up doesn't count either", () => {
+  const bus = busRide(0, Date.UTC(2026, 11, 12, 9, 0, 0));
+  const a = analyzeTrail(bus, "foot");
+  assert.equal(cellsForPath(a.steps, "foot").size, 0);
+});
+
+test("vehicle: GPS noise while walking is never mistaken for a vehicle", () => {
+  const walk = ride([[0, 0], [1500, 0], [1500, 600]], { speed: 1.4, every: 1, acc: 25 });
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const noisy = walk.map((p) => ({ ...p, lat: p.lat + (rnd() * 20) / 111_320, lng: p.lng + (rnd() * 20) / 68_000 }));
+  assert.deepEqual(vehicleTimes(noisy, "foot"), []);
+  assert.ok(cellsForPath(analyzeTrail(noisy, "foot").steps, "foot").size > 20);
+});
+
+test("vehicle: a running pace (14 km/h) is fine", () => {
+  const run = ride(square(500), { speed: 3.9, every: 1 });
+  assert.deepEqual(vehicleTimes(run, "foot"), []);
+  assert.equal(analyzeTrail(run, "foot").loops.filter((l) => l.status === "captured").length, 1);
+});
+
+test("vehicle: the last minute waits; batch uploads (with context) match one run at the end", () => {
+  const walk1 = ride(square(300, -800, -150), { speed: 1.4, every: 1 });
+  const bus = busRide(0, walk1[walk1.length - 1].t + 180_000);
+  const busEnd = bus[bus.length - 1];
+  // Off the bus: 4 minutes north on foot, then a loop.
+  const walk2 = ride([[1640, 0], [1640, 340], ...square(300, 1640, 340).slice(1)], { speed: 1.4, every: 1, t0: busEnd.t + 1000 });
+  const pts = [...walk1, ...bus, ...walk2];
+  const whole = analyzeTrail(pts, "foot");
+  const wholeCells = cellsForPath(whole.steps, "foot");
+
+  // Server replay: open trail plus context, settled up to a minute ago, re-checked from 2 minutes back.
+  let fromIdx = 0;
+  let prevLast = 0;
+  const cells = new Set<string>();
+  let loops = 0;
+  const run = (upTo: number, final: boolean) => {
+    const startT = pts[fromIdx].t - RULES.vehicleCooldownMs - RULES.vehicleHoldMs;
+    const ctx = pts.findIndex((p) => p.t >= startT);
+    const slice = pts.slice(ctx, upTo);
+    const lastT = slice[slice.length - 1].t;
+    const a = analyzeTrail(slice, "foot", { from: fromIdx - ctx, settledT: final ? Infinity : lastT - RULES.vehicleHoldMs });
+    loops += a.loops.filter((l) => l.status === "captured").length;
+    for (const c of cellsForPath(a.steps, "foot", prevLast - 120_000).keys()) cells.add(c);
+    fromIdx = ctx + a.restartIndex;
+    prevLast = lastT;
+  };
+  for (let end = 8; end < pts.length; end += 8) run(end, false);
+  run(pts.length, true);
+  assert.equal(loops, whole.loops.filter((l) => l.status === "captured").length);
+  assert.ok(loops >= 1);
+  assert.deepEqual([...cells].sort(), [...wholeCells.keys()].sort());
 });
