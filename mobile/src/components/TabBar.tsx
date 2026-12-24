@@ -2,7 +2,7 @@ import { router, type Tabs } from 'expo-router';
 import type { ComponentProps, ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, F } from '../lib/theme';
+import { C, F, PRESSED } from '../lib/theme';
 import { Glass } from './Glass';
 import { HomeIcon, MapIcon, TrophyIcon, UserIcon } from './Icons';
 
@@ -43,8 +43,10 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
                 accessibilityLabel={label}
+                // Like iOS: switch on touch-down, not on release. onPress stays for VoiceOver and keyboards.
+                onPressIn={() => navigateToTab(route.key)}
                 onPress={() => navigateToTab(route.key)}
-                style={[st.tab, focused && st.tabOn]}
+                style={({ pressed }) => [st.tab, focused && st.tabOn, pressed && PRESSED]}
               >
                 <Icon color={focused ? C.accentText : C.muted} />
                 {focused ? (
@@ -56,7 +58,7 @@ export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps)
             );
           })}
         </Glass>
-        <Pressable accessibilityRole="button" accessibilityLabel="Record" onPress={() => router.push('/record')} style={({ pressed }) => [st.record, pressed && { opacity: 0.85 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Record" onPress={() => router.push('/record')} style={({ pressed }) => [st.record, pressed && PRESSED]}>
           <View style={st.recordDot} />
         </Pressable>
       </View>

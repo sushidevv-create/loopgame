@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { C, F, T } from '../lib/theme';
+import { C, F, PRESSED, T } from '../lib/theme';
 import { AlertIcon, CheckIcon } from './Icons';
 
 type TP = { children: ReactNode; style?: StyleProp<TextStyle>; numberOfLines?: number };
@@ -64,7 +64,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         variant === 'record' ? s.buttonRecord : variant === 'danger' ? { backgroundColor: C.danger } : filled ? s.buttonPrimary : s.buttonSecondary,
-        pressed && { opacity: 0.7 },
+        pressed && PRESSED,
         disabled && { opacity: 0.4 },
         style,
       ]}

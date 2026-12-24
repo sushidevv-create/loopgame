@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Rider } from '../lib/api';
-import { C, F } from '../lib/theme';
+import { C, F, PRESSED } from '../lib/theme';
 import { BackIcon, CameraIcon, LockIcon, MoreIcon } from './Icons';
 import { Display, Muted } from './ui';
 
@@ -129,7 +129,7 @@ function Pill({ label, onPress, busy, quiet }: { label: string; onPress?: () => 
       accessibilityLabel={label}
       onPress={onPress}
       disabled={busy}
-      style={({ pressed }) => [st.pill, quiet && st.pillQuiet, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [st.pill, quiet && st.pillQuiet, pressed && PRESSED]}
     >
       {busy ? <ActivityIndicator color={quiet ? C.text : C.actionInk} /> : <Text style={[st.pillText, quiet && { color: C.text }]}>{label}</Text>}
     </Pressable>

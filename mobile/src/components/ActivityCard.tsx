@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { RideRow } from '../lib/api';
 import { formatDuration, km, rideDateLabel } from '../lib/geo';
-import { C, F, routeColor, TYPE } from '../lib/theme';
+import { C, F, PRESSED_CARD, routeColor, TYPE } from '../lib/theme';
 import type { LatLng } from '../lib/types';
 import { Avatar } from './Avatar';
 import { TrailThumb } from './TrailThumb';
@@ -60,7 +60,7 @@ export function ActivityCard({ ride, rider, trail, own, stolen, onPress, onPress
         accessibilityLabel={onPressRider ? (rider.name === 'You' ? 'Your profile' : `Open ${rider.name}’s profile`) : undefined}
         onPress={onPressRider}
         disabled={!onPressRider}
-        style={({ pressed }) => [st.head, pressed && { opacity: 0.7 }]}
+        style={({ pressed }) => [st.head, pressed && PRESSED_CARD]}
       >
         <Avatar id={rider.id} name={rider.name} color={rider.color} size={40} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -81,7 +81,7 @@ export function ActivityCard({ ride, rider, trail, own, stolen, onPress, onPress
         accessibilityRole="button"
         accessibilityLabel={`${rider.name === 'You' ? 'Your' : `${rider.name}’s`} ${title.toLowerCase()}, ${km(ride.distance_m)} km, ${ride.hexes_captured} hexes`}
         onPress={onPress}
-        style={({ pressed }) => pressed && { opacity: 0.85 }}
+        style={({ pressed }) => pressed && PRESSED_CARD}
       >
         {trail ? <TrailThumb points={trail} color={rider.color} radius={0} height={160} own={own} /> : null}
         <View style={st.stats}>

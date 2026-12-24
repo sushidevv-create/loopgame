@@ -117,6 +117,10 @@ export const F = {
 /** Type sizes: 17 body (Apple's default), 13 labels. */
 export const T = { body: 17, label: 13, small: 13 };
 
+/** Pressed feedback: buttons sink a little the moment a finger lands. Big surfaces (cards) sink less. */
+export const PRESSED = { transform: [{ scale: 0.97 }] } as const;
+export const PRESSED_CARD = { transform: [{ scale: 0.985 }], opacity: 0.92 } as const;
+
 /** The type scale (size / line height). */
 export const TYPE = {
   result: { fontSize: 48, lineHeight: 54, ...F.bodyBold, letterSpacing: -1 },

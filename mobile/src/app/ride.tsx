@@ -21,7 +21,8 @@ import { distM, formatDuration, km, ringAreaKm2 } from '../lib/geo';
 import { requestPermission, watchPosition, type Fix, type RecordingMode } from '../lib/location';
 import { saveTrail } from '../lib/trails';
 import { preloadPreview, previewCells, type PreviewHex } from '../lib/preview';
-import { C, F, GAME, routeColor, TYPE } from '../lib/theme';
+import { Glass } from '../components/Glass';
+import { C, F, GAME, PRESSED, routeColor, TYPE } from '../lib/theme';
 import { WORLD, type LatLng, type MapRegion } from '../lib/types';
 
 type Phase = 'starting' | 'riding' | 'paused' | 'finishing' | 'error';
@@ -120,13 +121,11 @@ export default function RideScreen() {
     setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), ms);
   }, []);
 
-  // The hex count grows a touch when it goes up: 1.00 → 1.08 in 100 ms, back in 140 ms.
+  // The hex count grows a touch when it goes up (about 1.07), then springs back.
   const bumpCount = useCallback(() => {
     if (reduceMotion) return;
-    Animated.sequence([
-      Animated.timing(bump, { toValue: 1.08, duration: 100, useNativeDriver: Platform.OS !== 'web' }),
-      Animated.timing(bump, { toValue: 1, duration: 140, useNativeDriver: Platform.OS !== 'web' }),
-    ]).start();
+    // A spring kick, not a timed tween: it stays smooth if hexes arrive again mid-bump.
+    Animated.spring(bump, { toValue: 1, velocity: 3, stiffness: 632, damping: 30, mass: 1, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [bump, reduceMotion]);
 
   // ---- start -------------------------------------------------------------
@@ -432,7 +431,8 @@ export default function RideScreen() {
       />
 
       {/* Top: status and time, then hexes taken, distance and pace, on solid ground. */}
-      <SafeAreaView edges={['top']} style={st.top} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
+      <Glass style={st.top}>
+      <SafeAreaView edges={['top']} style={st.topInner} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}>
         <View style={st.topRow}>
           <View style={st.status} accessible accessibilityLabel={`${status}, ${formatDuration(elapsed)}`}>
             <View style={[st.dot, { backgroundColor: phase === 'riding' ? ink : C.muted }]} />
@@ -456,6 +456,7 @@ export default function RideScreen() {
           />
         </View>
       </SafeAreaView>
+      </Glass>
 
       <Pressable
         accessibilityRole="button"
@@ -475,7 +476,8 @@ export default function RideScreen() {
             <Toast title={toast.title} detail={toast.detail} kind={toast.kind} />
           </View>
         ) : null}
-        <SafeAreaView edges={['bottom']} style={st.sheet}>
+        <Glass style={st.sheet}>
+        <SafeAreaView edges={['bottom']}>
           <View style={st.sheetInner}>
             {setup === 'awake' ? (
               <Warning text="Your screen may turn off, which pauses recording. Or set Auto-Lock to Never." action="Keep screen on" onPress={awake.retry} />
@@ -514,7 +516,7 @@ export default function RideScreen() {
                 accessibilityLabel={phase === 'paused' ? 'Resume' : 'Pause'}
                 onPress={togglePause}
                 disabled={phase !== 'riding' && phase !== 'paused'}
-                style={({ pressed }) => [st.pause, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [st.pause, pressed && PRESSED]}
               >
                 {phase === 'paused' ? <PlayIcon color={C.accentInk} /> : <PauseIcon color={C.accentInk} />}
                 <Text style={st.pauseText}>{phase === 'paused' ? 'Resume' : 'Pause'}</Text>
@@ -524,13 +526,14 @@ export default function RideScreen() {
                 accessibilityLabel={SPORT_VERB[sport].finish}
                 onPress={confirmFinish}
                 disabled={phase === 'starting' || phase === 'finishing'}
-                style={({ pressed }) => [st.finish, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [st.finish, pressed && PRESSED]}
               >
                 <Text style={st.finishText}>{phase === 'finishing' ? 'Saving…' : 'Finish'}</Text>
               </Pressable>
             </View>
           </View>
         </SafeAreaView>
+        </Glass>
       </View>
     </View>
   );
@@ -579,7 +582,8 @@ function paceText(ms: number, metres: number) {
 }
 
 const st = StyleSheet.create({
-  top: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg, paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderColor: C.border },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  topInner: { paddingHorizontal: 16, paddingBottom: 12 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, minHeight: 44, maxWidth: 560, width: '100%', alignSelf: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
@@ -590,7 +594,7 @@ const st = StyleSheet.create({
   metricLabel: { ...TYPE.label, color: C.muted },
   round: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: C.mapButton, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 10 },
-  sheet: { backgroundColor: C.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderBottomWidth: 0, borderColor: C.border },
+  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomWidth: 0, borderCurve: 'continuous' },
   sheetInner: { padding: 16, paddingTop: 18, gap: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
   card: { gap: 4 },
   cardTitle: { ...TYPE.section, color: C.text },
